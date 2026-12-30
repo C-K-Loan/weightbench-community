@@ -99,7 +99,8 @@ def main(argv=None) -> int:
     d.add_argument("--author", help="your Hugging Face user name (default: the one you are logged in with)")
     d.set_defaults(fn=_cmd_dummy)
     m = sub.add_parser("meta-template", help="print the meta.json template for pack")
-    m.set_defaults(fn=lambda a: (print(json.dumps(__import__('wbc.pack', fromlist=['x']).meta_template(), indent=2)) or 0))
+    m.add_argument("--config", help="a config of the reference harness (agents/configs/...json): fills in harness and settings")
+    m.set_defaults(fn=lambda a: (print(json.dumps(__import__('wbc.pack', fromlist=['x']).meta_template(a.config), indent=2)) or 0))
     a = ap.parse_args(argv)
     return a.fn(a)
 

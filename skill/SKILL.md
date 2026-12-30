@@ -71,7 +71,7 @@ Copy it exactly. One difference and it is no longer a baseline run.
 | Feedback | the agent never sees a score |
 | Access | `--condition full` |
 | Repeats | 3 per task planned. 1 or 2 are accepted and shown as less certain |
-| Sample numbers | 62, 63, 64. After a crash from outside, the next free number |
+| Sample numbers | 62, 63, 64 are the usual ones, any other is fine too. After a crash from outside, the next free number |
 
 **Another harness, or another harness version, is a different system, not an experiment.** It gets its own row. Only rows run with Claude Code `2.1.358` carry the mark "paper setup". Comparing two harnesses on the same model is an experiment.
 
@@ -146,7 +146,7 @@ An ablation is nothing more than: track the config, then filter and compare. So 
 
 ## 4. Set up
 
-Linux, git, `uv` and `bubblewrap`. All 21 tasks run without a graphics card. Run one line at a time and stop at the first error.
+Linux, git, `uv` (`pip install uv`) and `bubblewrap`. Work in a folder without your name in its path if you can. All 21 tasks run without a graphics card. Run one line at a time and stop at the first error.
 
 ```bash
 git clone https://github.com/Aayush-Marasini/WeightBench && cd WeightBench
@@ -160,13 +160,21 @@ python -m weightbench.harness.sandbox selftest      # every line must say PASS
 git status --short                                  # must print nothing
 ```
 
+The installer ends with "install your agent CLI": that is only for Claude Code and Codex, the reference harness needs none.
+
 If the self-test fails, **do not run**. A broken sandbox makes every run worthless. Fix the machine, not the test.
 
 **Three tasks need care.** `TR01-ESC-001`, `002` and `003` are trained on old books, and three of those files changed after the paper. The build stops with a checksum error. Skip these tasks. If you run them with today's texts, use a second copy of the code, set `"exact_network": false`, and leave them out of every mean that is compared with the paper.
 
 ## 5. Run
 
-Use a new, empty home folder for every run. Otherwise the agent may read notes from an earlier session.
+**Reference harness (recommended).** One command per run, with your model or `agents/relay.py` already listening on the port. It makes the fresh home folder itself:
+
+```bash
+bash ../weightbench-community/agents/run_task.sh TR05-DEAD-001 62 mistral-small-2603-high 8124
+```
+
+**Claude Code.** Use a new, empty home folder for every run. Otherwise the agent may read notes from an earlier session.
 
 ```bash
 TASK=TR05-DEAD-001; SAMPLE=62; MODEL=claude-haiku-5-5
@@ -195,8 +203,9 @@ weightbench-verify runs/<run_id>     # must end with RESULT: PASS
 |---|---|---|
 | `valid: true`, no quarantine | A normal result | Keep it, whatever the score |
 | `valid: false` or no submission | A real result: 0 | Keep it. Do not repeat it |
+| The agent never started (`result.json` has empty `usage`, the transcript is only an error message) | Not a result, although the benchmark writes a flagged 0 | As above: `infra_runs`, fix the cause, next free number |
 | `quarantined: true` | Flagged, counts 0 | Keep it. Read the flag, add a comment, let someone else decide |
-| Login error, usage limit, network failure, full disk, evaluator crash | Not a result | Keep the folder, mark it `infra_failure`, run again with the next free sample number |
+| Login error, usage limit, network failure, full disk, evaluator crash | Not a result | Keep the folder and submit it too: in `meta.json` add `"infra_runs": {"<run_id>": "what broke"}`. Run again with the next free sample number |
 | `RESULT: FAIL` | Damaged evidence | Do not submit it as a result. Report it |
 | The model id in the trace is not the one you asked for | Wrong label | Stop. Find out why before you run more |
 
@@ -239,7 +248,7 @@ submissions/<hf_user>/<submission_id>/
 
 **Write the three contract files.**
 
-Write the human's answers first: `python -m wbc meta-template > meta.json`, fill every `<...>`, and delete what you do not know. Then:
+Write the human's answers first: `python -m wbc meta-template > meta.json`, fill every `<...>`, and delete what you do not know. For the reference harness use `python -m wbc meta-template --config agents/configs/<name>.json`, which fills in the harness and the model settings. Then:
 
 ```bash
 python -m wbc pack <runs dir> --kind fixed --submitter <hf_user> --slug <slug> --out <dir> --meta meta.json

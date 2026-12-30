@@ -40,9 +40,9 @@ class PackError(Exception):
     pass
 
 
-def meta_template() -> dict:
+def meta_template(config: str | None = None) -> dict:
     """The human's answers, one file per submission. Copy it, fill every <...>, delete the rest."""
-    return {
+    meta = {
         "provider": "anthropic",
         "reasoning_effort": None,
         "harness": {"name": "claude-code", "version": "2.1.358", "adapter": "claude"},
@@ -62,6 +62,16 @@ def meta_template() -> dict:
         "infra_runs": {},
         "experiment": None,
     }
+    if config:   # the reference harness: take the settings from its config file
+        c = json.loads(Path(config).read_text())
+        body = c.get("body", {})
+        meta.update(provider="<openai, google, anthropic, local, or other:NAME such as other:mistral>", reasoning_effort=body.get("reasoning_effort"),
+                    harness={"name": "loop-agent", "version": "1.0", "adapter": "cmd"},
+                    wrapper_commit="<git rev-parse HEAD in weightbench-community>")
+        meta["config"].update(temperature=body.get("temperature", "unknown"), top_p=body.get("top_p", "unknown"),
+                              sampling_seed="the sample number of the run", max_output_tokens=body.get("max_tokens", "unknown"),
+                              extra={"context_tokens": c.get("context_tokens")})
+    return meta
 
 
 def _now() -> str:

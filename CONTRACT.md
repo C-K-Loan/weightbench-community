@@ -1,4 +1,4 @@
-# Submission contract v0.4 (plan, nothing is built)
+# Submission contract v0.4 (in use since 2026-12-30)
 What a submitted run must look like. The benchmark participation skill, the checker and the intake pipeline all follow this file. Benchmark: WeightBench, arXiv 2611.18553, code commit `8b6c71790a189a5f3482e10f3c270d0d74dd2723` only. BenchFlow's benchmark of the same name is out of scope and is rejected at intake.
 
 Base: the trace schema proposed by a group contributor (`run.json` + `candidates.jsonl` + 4 rules). The proposal's fields keep their names. Column "From": **P** = from the proposal, **A** = added by us.
@@ -221,7 +221,7 @@ The **system** is what a board row ranks: model + reasoning effort + harness nam
 6. The secret and private-data search prints nothing that is real (keys, tokens, emails, home paths), over every file.
 7. Only allowed file names and types; size limits hold; `.npz` loads with pickle off.
 8. The human said yes to publishing, separately from the yes to running.
-Until the checker tool exists, 5 to 7 are done by hand as the skill describes. Intake repeats all of them and its result is the one that counts.
+`python -m wbc check` does 1 to 7 for you. Intake repeats all of them and its result is the one that counts.
 
 ## 9. The pull request
 - Target: the intake dataset `CKL/weightbench-inbox` (public), as a pull request, never a push to main.

@@ -22,12 +22,12 @@ This opens a real pull request with a ready-made dummy. The bot fetches it, chec
 ## Your first real run
 
 1. **Set up the benchmark:** [`skill/SKILL.md`](skill/SKILL.md), step 4. Linux, no graphics card needed.
-2. **Pick a harness:** we recommend the reference harness, `agents/loop_agent.py`, the same small loop for every model. Claude Code, Codex or your own work too: [`HARNESSES.md`](HARNESSES.md).
+2. **Pick a harness:** we recommend the reference harness, `agents/loop_agent.py`, the same small loop for every model, one command per run. Claude Code, Codex or your own work too: [`HARNESSES.md`](HARNESSES.md).
 3. **Run one task,** for example `TR05-DEAD-001`. Then the rest you planned. Keep every run, also the zeros.
 4. **Pack, check, send:**
 
 ```bash
-python -m wbc meta-template > meta.json      # fill in every <...>
+python -m wbc meta-template --config agents/configs/<your config>.json > meta.json   # fill in every <...>
 python -m wbc pack <runs folder> --kind fixed --submitter <your HF name> --slug <short-name> --out out --meta meta.json --bench <WeightBench folder>
 python -m wbc check  out/submissions/<your HF name>/<id> --bench <WeightBench folder>
 python -m wbc submit out/submissions/<your HF name>/<id> --author <your HF name> --bench <WeightBench folder>
