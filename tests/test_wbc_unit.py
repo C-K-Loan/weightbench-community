@@ -211,3 +211,13 @@ def test_sampling_settings_belong_to_a_custom_agent_but_not_to_claude_code():
 def test_only_the_board_is_a_space():
     from wbc.hub import _kind
     assert [_kind(r) for r in ("inbox", "results", "networks", "board")] == ["dataset", "dataset", "dataset", "space"]
+
+
+def test_account_usage_and_mounts_are_redacted():
+    import json
+    line = json.dumps({"type": "rate_limit_event", "rate_limit_info": {"utilization": 0.81, "x": {"y": [1, "}"]}}, "uuid": "u"})
+    text = line + "\n" + json.dumps({"text": "see /mnt/disk1/someone/venv/bin and 3/mnt/x", "n": 1}) + "\n"
+    out = [json.loads(x) for x in redact.redact_text(text).splitlines()]
+    assert out[0] == {"type": "rate_limit_event", "rate_limit_info": "<redacted>", "uuid": "u"}
+    assert out[1] == {"text": "see /mnt/<redacted> and 3/mnt/x", "n": 1}
+    assert redact.redact_text(redact.redact_text(text)) == redact.redact_text(text)

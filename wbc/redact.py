@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import ipaddress
+import json
 import re
 from pathlib import Path
 
@@ -68,8 +69,30 @@ def emails(text: str) -> list[tuple[int, int]]:
     return out
 
 
+USAGE_KEY = re.compile(r'"rate_limit_info"\s*:\s*')  # Claude Code logs how much of the account's plan is used up
+MOUNT_RE = re.compile(r"(?<![A-Za-z0-9_.-])/(mnt|media)/(?!<redacted>)[A-Za-z0-9._/-]+")
+
+
+def drop_account_usage(text: str) -> str:
+    """Replace the account's plan usage, which says nothing about the run, by a fixed word."""
+    parts, last, dec = [], 0, json.JSONDecoder()
+    for m in USAGE_KEY.finditer(text):
+        if m.start() < last:
+            continue
+        try:
+            value, end = dec.raw_decode(text, m.end())
+        except ValueError:
+            continue
+        if isinstance(value, dict):
+            parts += [text[last:m.end()], '"<redacted>"']
+            last = end
+    return "".join(parts) + text[last:]
+
+
 def redact_text(text: str) -> str:
-    """Replace private home paths, emails and keys in text. Output stays valid for JSON lines."""
+    """Replace private paths, account usage, emails and keys in text. Output stays valid for JSON lines."""
+    text = drop_account_usage(text)
+    text = MOUNT_RE.sub(lambda m: f"/{m.group(1)}/<redacted>", text)
     text = HOME_ANY.sub(lambda m: f"/{m.group(1)}/<redacted>", text)
     parts, last = [], 0
     for start, end in emails(text):
