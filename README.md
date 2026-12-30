@@ -61,3 +61,7 @@ Pull requests are never merged. A closed one with "accepted" is in.
 Tests: `python -m pytest tests`. Tests that need the benchmark are skipped, unless `WBC_TEST_BENCH=<benchmark checkout>` is set.
 
 This is new. It has had a security and a method review, both by an AI model, and none yet by an outside person. Please open an issue when something is unclear.
+
+## Licence
+
+Our code and texts: [MIT](LICENSE). Not covered: submitted runs, which stay with the people who sent them, WeightBench itself (its own MIT licence), and the fonts in `board/fonts/` (their licence files are next to them).
