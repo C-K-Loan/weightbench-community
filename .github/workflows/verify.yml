@@ -54,10 +54,10 @@ jobs:
           SEAL: ${{ secrets.SEAL }}
         run: |
           gh release download networks --repo "$GITHUB_REPOSITORY" --pattern networks.enc --dir "$RUNNER_TEMP"
-          mkdir networks
-          openssl enc -d -aes-256-cbc -pbkdf2 -pass env:SEAL -in "$RUNNER_TEMP/networks.enc" | tar -xz -C networks --no-same-owner
+          mkdir bench/artifacts
+          openssl enc -d -aes-256-cbc -pbkdf2 -pass env:SEAL -in "$RUNNER_TEMP/networks.enc" | tar -xz -C bench/artifacts --no-same-owner
       - name: every start network must match the list in this repo
-        run: python3 -m pipeline.networks check networks
+        run: python3 -m pipeline.networks check bench/artifacts
       - name: get the fetched submission
         env:
           GH_TOKEN: ${{ github.token }}
@@ -82,7 +82,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/out"
           bash "$PWD/pipeline/sandbox.sh" --in "$RUNNER_TEMP/in" --bench "$PWD/bench" \
-            --artifacts "$PWD/networks" --out "$RUNNER_TEMP/out" \
+            --artifacts "$PWD/bench/artifacts" --out "$RUNNER_TEMP/out" \
             --pr "$PR" --sha "$SHA" --author "$AUTHOR"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:

@@ -58,8 +58,8 @@ def comment_text(rep: dict) -> str:
     lines = [f"verdict {rep['verdict']} at {rep['sha'][:12]} (pipeline {rep['verifier_version']})"]
     for c in rep["checks"]:
         if c["status"] in ("fail", "flag"):
-            lines.append(f"{c['status']} {c['id']}: {c['note']}")
-    return clean_text("\n".join(lines), 4000)
+            lines.append(f"- {c['status']} {c['id']}: {c['note']}")
+    return "\n".join(clean_text(line, 400) for line in lines)[:4000]
 
 
 def prepublish(hub, report_path: Path, tmp_dir: Path, now: str | None = None) -> dict:

@@ -4,6 +4,8 @@ Run [WeightBench](https://github.com/Aayush-Marasini/WeightBench) (arXiv 2611.18
 
 > **Unofficial, and not endorsed by the WeightBench authors.** All tasks, networks, the sandbox and the scoring are theirs: [Aayush-Marasini/WeightBench](https://github.com/Aayush-Marasini/WeightBench), MIT licence, paper [arXiv 2611.18553](https://arxiv.org/abs/2611.18553). We download it unchanged at commit `8b6c71790a189a5f3482e10f3c270d0d74dd2723`. This repo only adds the way to send in, check and show runs. If you use a result from here, cite their paper.
 
+Made in the research group behind [Self-Edit](https://github.com/miheer-smk/Self-Edit), which studies whether a model can read and change network weights directly.
+
 **[Board](https://huggingface.co/spaces/CKL/weightbench-board)** · **[Submissions](https://huggingface.co/datasets/CKL/weightbench-inbox/discussions)** · **[Accepted runs](https://huggingface.co/datasets/CKL/weightbench-runs)** · **[Checks](https://github.com/C-K-Loan/weightbench-community/actions/workflows/verify.yml)**
 
 ## Try it first: the dry run (2 minutes, no model, no compute)

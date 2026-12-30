@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import os
+
+import pytest
 import json
 import shutil
 import sys
@@ -31,6 +33,8 @@ def bench_available() -> bool:
 def build_submission(root: Path, user: str = "testuser", sid: str = "20270110-b-test", runs=REAL_RUNS) -> Path:
     """submissions/<user>/<sid>/ with real run folders copied from the benchmark (result, ledger, submission/)
     and a minimal run.json. Not a contract-complete submission: only the pipeline's own checks are meant to pass."""
+    if not (BENCH / "runs").is_dir():
+        pytest.skip("benchmark runs not present")
     sub = root / "submissions" / user / sid
     sub.mkdir(parents=True, exist_ok=True)
     names = []
