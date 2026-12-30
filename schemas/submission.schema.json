@@ -81,6 +81,27 @@
         "pattern": "^[A-Za-z0-9-]+__[A-Za-z0-9._-]+__s[0-9]+__r[0-9]+$"
       }
     },
+    "unfinished_runs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "run_id",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]+__[A-Za-z0-9._-]+__s[0-9]+__r[0-9]+$"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 300
+          }
+        }
+      }
+    },
     "attestation": {
       "type": "object",
       "required": [

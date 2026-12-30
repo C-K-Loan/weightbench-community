@@ -404,7 +404,11 @@ def c_runs_complete(ctx: Ctx):
         out.append(_f("runs.complete", FAIL, f"runs_started {started} but {len(folder)} run folders"))
     if isinstance(planned, int) and isinstance(started, int) and started < planned:
         out.append(_f("runs.complete", FAIL, f"runs_started {started} < runs_planned {planned}: incomplete"))
-    return out or [_f("runs.complete", PASS, f"{len(folder)} of {planned} planned runs present")]
+    out = out or [_f("runs.complete", PASS, f"{len(folder)} of {planned} planned runs present")]
+    unfinished = sub.get("unfinished_runs") or []
+    if unfinished:
+        out.append(_f("runs.unfinished", FLAG, f"{len(unfinished)} started run(s) without a result, declared by the submitter, not counted. Reasons: unfinished_runs in submission.json"))   # free text of a stranger, so it is not repeated here
+    return out
 
 
 # ---------------------------------------------------------------- per run

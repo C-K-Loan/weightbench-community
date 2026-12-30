@@ -289,16 +289,27 @@ def pack(runs_dir, *, kind: str, submitter: str, slug: str, out, meta_path=None,
     if include_floor:
         meta["include_floor"] = True
     runs_src = Path(runs_dir)
-    picked = []
-    for d in sorted(p for p in runs_src.iterdir() if p.is_dir() and (p / "result.json").is_file()):
+    picked, unfinished, unexplained = [], [], []
+    for d in sorted(p for p in runs_src.iterdir() if p.is_dir()):
         if not RUN_ID_RE.match(d.name):
             continue
         if only and not re.search(only, d.name):
+            continue
+        if not (d / "result.json").is_file():   # started, never scored: it cannot be handed in, but it must not vanish
+            why = (meta.get("infra_runs") or {}).get(d.name)
+            if isinstance(why, str) and why.strip():
+                unfinished.append({"run_id": d.name, "reason": why.strip()})
+            else:
+                unexplained.append(d.name)
             continue
         agent = json.loads((d / "result.json").read_text()).get("agent")
         if agent in FLOOR_AGENTS and not meta.get("include_floor") and not include_floor:
             continue
         picked.append(d)
+    if unexplained:
+        raise PackError(f"{len(unexplained)} started run(s) have no result.json, e.g. {unexplained[:3]}. If one is still running, wait. "
+                        f"If it broke or was stopped, say why in meta.json: \"infra_runs\": {{\"<run_id>\": \"what happened\"}}. "
+                        f"The submission then shows it. Use --only for runs of another submission")
     if not picked:
         raise PackError(f"no run folders in {runs_src}")
     root = Path(out) / "submissions" / submitter / sub_id
@@ -356,6 +367,8 @@ def pack(runs_dir, *, kind: str, submitter: str, slug: str, out, meta_path=None,
             "attestation": {k: bool((meta.get("attestation") or {}).get(k, False)) for k in ATTESTATION_KEYS},
             "fake": fake,
         }
+        if unfinished:
+            sub["unfinished_runs"] = unfinished
         for key in ("contact", "display_name", "affiliation"):
             if key in meta:
                 sub[key] = meta[key]
@@ -369,7 +382,7 @@ def pack(runs_dir, *, kind: str, submitter: str, slug: str, out, meta_path=None,
         shutil.rmtree(root, ignore_errors=True)
         raise
     dropped = sorted({f"{p['run']['run_id']}/{x}" for p in partials for x in p["dropped"]})
-    return {"root": str(root), "runs": len(partials), "kind": kind, "dropped": dropped,
+    return {"root": str(root), "runs": len(partials), "unfinished": [u["run_id"] for u in unfinished], "kind": kind, "dropped": dropped,
             "redacted": [p["run"]["run_id"] for p in partials if p["run"]["redacted"]],
             "fake": fake, "sub_id": sub_id}
 

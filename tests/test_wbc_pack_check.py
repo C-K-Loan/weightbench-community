@@ -152,6 +152,28 @@ def test_pack_drops_review_json_and_never_overwrites(good, tmp_path):
              date="20270110")
 
 
+def test_pack_never_loses_a_run_without_a_result(good, tmp_path):
+    src = tmp_path / "src"
+    src.mkdir()
+    os.symlink(BENCH_RUNS / RUNS[0], src / RUNS[0])
+    stopped = RUNS[0].rsplit("__r", 1)[0] + "__r9999"
+    (src / stopped).mkdir()
+    (src / stopped / "transcript.jsonl").write_text("{}\n")
+    meta = tmp_path / "m.json"
+    meta.write_text(json.dumps(META))
+    args = dict(kind="fixed", submitter=USER, slug="test-haiku-fixed", out=tmp_path / "o", meta_path=meta, date="20270110")
+    for why in ({}, {stopped: " "}):
+        meta.write_text(json.dumps(dict(META, infra_runs=why)))
+        with pytest.raises(PackError, match="r9999"):
+            pack(src, **args)
+    meta.write_text(json.dumps(dict(META, runs_planned=1, infra_runs={stopped: "stopped by hand"})))
+    s = pack(src, **args)
+    assert s["runs"] == 1 and s["unfinished"] == [stopped]
+    assert _json(Path(s["root"]) / "submission.json")["unfinished_runs"] == [{"run_id": stopped, "reason": "stopped by hand"}]
+    found = _findings(Path(s["root"]), ["c_runs_complete"])
+    assert _flags(found, "runs.unfinished") and not _fails(found)
+
+
 def test_pack_refuses_wrong_kind_and_missing_operator(good, tmp_path):
     src = tmp_path / "src"
     src.mkdir()

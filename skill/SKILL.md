@@ -151,7 +151,7 @@ Linux, git, `uv` (`pip install uv`) and `bubblewrap`. Work in a folder without y
 ```bash
 git clone https://github.com/Aayush-Marasini/WeightBench && cd WeightBench
 git checkout 8b6c71790a189a5f3482e10f3c270d0d74dd2723
-export WB_HARNESS_VENV=$PWD/.venv WB_AGENT_VENV=$HOME/wb-agent-venv
+export WB_HARNESS_VENV=$PWD/.venv WB_AGENT_VENV=$(dirname "$PWD")/wb-agent-venv   # next to the clone, never inside it
 bash scripts/install.sh --agent
 uv pip install --python "$WB_HARNESS_VENV/bin/python" --torch-backend cpu -c constraints.txt -e '.[lm,dev,tr01]'
 export PATH="$WB_HARNESS_VENV/bin:$PATH"
@@ -206,6 +206,7 @@ env -i HOME="$RUNHOME" PATH="$WB_HARNESS_VENV/bin:$RUNHOME/.local/bin:/usr/bin:/
 | The agent never started (`run_task.sh` says so; the transcript holds an error message, no model answer and no command) | Not a result, although the benchmark writes a flagged 0 | As above: `infra_runs`, fix the cause, next free number |
 | `quarantined: true` | Flagged, counts 0 | Keep it. Read the flag, add a comment, let someone else decide |
 | Login error, usage limit, network failure, full disk, evaluator crash | Not a result | Keep the folder and submit it too: in `meta.json` add `"infra_runs": {"<run_id>": "what broke"}`. Run again with the next free sample number |
+| No `result.json`: the run was stopped or the machine went down | Not scored | Keep the folder. Name it and say honestly why under `infra_runs`; `pack` stops until you do, and the reviewer sees it. Then the next free number |
 | `RESULT: FAIL` | Damaged evidence | Do not submit it as a result. Report it |
 | The model id in the trace is not the one you asked for | Wrong label | Stop. Find out why before you run more |
 

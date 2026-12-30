@@ -22,6 +22,8 @@ bash ../weightbench-community/agents/run_task.sh TR05-DEAD-001 62 mistral-small-
 The script gives every run a fresh home folder with only the files the contestant may read, builds the task's network if it is missing, starts the benchmark with the fixed setup, and tells you when the agent did not start. `CONFIG` is a file name in `agents/configs/`, `PORT` is where your model listens.
 
 - **Where the files go:** a new folder in `/var/tmp`, not your own home folder. The benchmark's log keeps this path, the log becomes public, and it may not be edited. A harness of your own should live outside your home folder for the same reason.
+- **While it runs, the script prints nothing.** Look at the size of `runs/<run_id>/transcript.jsonl` to see that it moves. The run is over when `result.json` is there. Do not stop it: a run you stop has no result and must be explained in the submission.
+- **No example fits your local model?** Copy `qwen3.5-4b.json`, put in your model's name and the settings from its model card.
 - **Local model:** serve it on `127.0.0.1` (vLLM, llama.cpp, Ollama; anything that speaks `/v1/chat/completions`) and use its port.
 - **Model behind an API:** start `agents/relay.py` outside the sandbox. It adds the key and stops at a spending cap, so the contestant never sees the key. How: `python agents/relay.py --help`.
 - **Mistral config:** Mistral serves `magistral-small-latest` as `mistral-small-2603`. The dated name is used everywhere, so the model id in the trace is the one that was asked for.
@@ -45,7 +47,7 @@ Rules for your own one:
 4. Always end with a `result` event. If the model server fails, say so there (`"subtype": "error_model_server"`). The run still counts with the score it has; only a run in which the agent never started is left out.
 5. First event: name, version, config and fingerprints, as in `loop_agent.py`. A harness whose code and added prompt are not in `agents/registry.json` is shown without a rank until they are added: open an issue with the link to the code. A new model config for a registered harness needs no entry, as long as it keeps `command_seconds` 120 and `output_chars` 5000.
 6. Publish the code and record its commit as `wrapper_commit`.
-7. Try one task first (`TR05-DEAD-001` takes under a minute) and read the transcript before you run the rest.
+7. Try one task first (`TR05-DEAD-001`: a minute or two with a fast model. A small model on a slow machine can go round in circles until turn 200 or the 2 hour limit) and read the transcript before you run the rest.
 
 A fleet or team tool of your own is fine as a separate, marked row. It is not a baseline, because others cannot repeat it.
 
