@@ -487,3 +487,10 @@ def test_fake_model_refused_without_flag(broken):
     _save(sp, obj)
     assert _fails(_findings(broken, ["c_review_and_fake"]), "fake")
     assert not _fails(_findings(broken, ["c_review_and_fake"], allow_fake=True))
+
+
+def test_dummy_passes_every_check(tmp_path):
+    _need_bench()
+    from wbc import dummy
+    root = dummy.make("someone", tmp_path)
+    assert not _fails(C.run_checks(root, allow_fake=True))

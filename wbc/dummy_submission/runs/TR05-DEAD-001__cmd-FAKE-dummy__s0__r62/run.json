@@ -94,6 +94,14 @@
       "sha256": "630e9731f1ba97fbb031b851db5eba2def098fa0a44dbb7909a41ea0109a112f"
     }
   },
+  "fingerprints": {
+    "format": null,
+    "harness_code_sha256": null,
+    "harness_config_sha256": null,
+    "launch_prompt_sha256": null,
+    "source": "version_only",
+    "system_prompt_sha256": null
+  },
   "formation": "single",
   "harness": {
     "adapter": "cmd",
@@ -138,6 +146,7 @@
   "subject_seed": 0,
   "submitted_candidate_id": null,
   "submitter": "SUBMITTER",
+  "system_sha256": "95426f876f5f946435727924175e4e15d75f3baa70ac976d43ae9e813b47b9f6",
   "task_id": "TR05-DEAD-001",
   "tokens_used": {
     "cache_read": 0,

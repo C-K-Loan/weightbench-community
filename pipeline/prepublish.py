@@ -96,8 +96,6 @@ def prepublish(hub, report_path: Path, tmp_dir: Path, now: str | None = None) ->
         hub.comment(common.INBOX, rep["pr"], DRY_RUN.format(user=rep["author"], n=n))
         hub.close_pr(common.INBOX, rep["pr"], "dry run finished, not a real entry")
         return {"action": "dry_run", "pr": rep["pr"]}
-    if rep["fake"] and not isinstance(hub, LocalHub):
-        raise Refused("test data never goes on a real board")
     if rep["verdict"] in ("reject", "incomplete"):
         with common.board_lock():  # a gray entry of an earlier commit no longer stands for anything
             board = common.read_board(hub)
@@ -110,6 +108,8 @@ def prepublish(hub, report_path: Path, tmp_dir: Path, now: str | None = None) ->
         return {"action": "comment", "verdict": rep["verdict"], "pr": rep["pr"]}
     if rep["verdict"] != "pass":
         raise Refused("unknown verdict")
+    if rep["fake"] and not isinstance(hub, LocalHub):
+        raise Refused("test data never goes on a real board")
     if not rep["runs"]:
         raise Refused("a pass without runs is not published")
     with common.board_lock():
