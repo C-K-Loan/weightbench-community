@@ -20,5 +20,5 @@
     for (const [el, a] of map) if (el.getBoundingClientRect().top < 140) cur = a;
     for (const a of links) { if (a === cur) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); }
   }
-  addEventListener("scroll", mark, { passive: true }); mark();
+  if (map.size) { addEventListener("scroll", mark, { passive: true }); mark(); }   // tabs that lead to other pages keep their own mark
 })();

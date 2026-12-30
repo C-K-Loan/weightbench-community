@@ -28,6 +28,16 @@ def test_no_inline_script_style_or_handlers():
     assert not re.search(r"\son[a-z]+=", html)
 
 
+def test_all_pages_share_the_menu_and_the_rules():
+    policy = re.search(r'Content-Security-Policy" content="([^"]+)"', read("index.html"))[1]
+    for name in ("index.html", "how-to-contribute.html"):
+        html = read(name)
+        assert policy in html and "<style" not in html and not re.search(r"\s(style|on[a-z]+)=", html)
+        assert html.count("aria-current") == 1
+        for href in re.findall(r'<nav class="tabs".*?</nav>', html, re.S)[0].split('href="')[1:]:
+            assert (BOARD / href.split('"')[0]).is_file(), href
+
+
 def test_no_markup_apis_and_no_network_urls():
     js = read("app.js")
     for bad in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function"):

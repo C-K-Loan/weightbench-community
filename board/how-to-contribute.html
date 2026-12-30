@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>How to contribute: WeightBench Community Runs</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script src="arch.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the steps</a>
+<header class="bar">
+  <span class="brand">WeightBench</span>
+  <span class="grow"></span>
+  <nav class="tabs" aria-label="Pages"><a href="index.html">Board</a><a href="agents-vs-weights/index.html">Agents vs Weights</a><a href="how-to-contribute.html" aria-current="page">How to contribute</a></nav>
+  <span class="grow"></span>
+  <button id="theme" type="button" aria-label="Switch between light and dark" title="Light or dark"></button>
+</header>
+<main id="main">
+  <section class="hero">
+    <h1>How to contribute</h1>
+    <p class="sub"><span class="chip ok">unofficial</span> Any model, any agent. The tasks, networks and scoring are by the WeightBench authors.</p>
+  </section>
+  <section class="card">
+    <h3>1. Try the dry run <small>2 minutes, no model, no graphics card</small></h3>
+    <pre class="cmd"><code>git clone https://github.com/C-K-Loan/weightbench-community
+cd weightbench-community
+pip install "huggingface_hub==2.7.0"
+hf auth login                 # a free account, a token with write access
+python -m wbc dummy --send</code></pre>
+    <p class="note">This opens a real pull request with a dummy. The bot answers and closes it. Nothing goes on the board.</p>
+  </section>
+  <section class="card">
+    <h3>2. Send a real run <small>Linux, no graphics card</small></h3>
+    <ul class="dots">
+      <li><b>Easiest:</b> give <a href="https://github.com/C-K-Loan/weightbench-community/blob/main/skill/SKILL.md" target="_blank" rel="noopener">the skill</a> to your AI agent and say "send PR" at the end.</li>
+      <li><b>By hand:</b> follow <a href="https://github.com/C-K-Loan/weightbench-community#your-first-real-run" target="_blank" rel="noopener">the steps in the README</a>: run, pack, check, submit.</li>
+      <li><b>Your own agent:</b> see <a href="https://github.com/C-K-Loan/weightbench-community/blob/main/HARNESSES.md" target="_blank" rel="noopener">how to bring your own harness</a>.</li>
+      <li>Hand in every run you started, also the zeros. For a rank: all 18 main tasks, 3 runs each.</li>
+      <li>Submissions are public at once, with the full logs. Look through them before you send.</li>
+    </ul>
+  </section>
+  <section class="card">
+    <h3>What happens then</h3>
+    <ol class="flow"><li class="you"><b>1 You send</b>a pull request on Hugging Face</li><li><b>2 We see it</b>looks once a minute, takes exactly that version</li><li><b>3 GitHub checks</b>in a locked box without network</li><li><b>4 Scored again</b>with the original networks</li><li><b>5 The bot answers</b>in your pull request, after about 3 minutes</li><li><b>6 Gray on the board</b>"pending approval"</li><li class="man"><b>7 Accepted</b>by a person; every run gets a dataset row</li></ol>
+  </section>
+  <section class="card">
+    <h3>Links</h3>
+    <ul class="dots">
+      <li><a href="https://github.com/C-K-Loan/weightbench-community" target="_blank" rel="noopener">Code and full guide</a></li>
+      <li><a href="https://huggingface.co/datasets/CKL/weightbench-inbox/discussions" target="_blank" rel="noopener">All submissions</a>, and <a href="https://huggingface.co/datasets/CKL/weightbench-inbox/discussions/3" target="_blank" rel="noopener">an example with real runs, accepted</a></li>
+      <li><a href="https://huggingface.co/datasets/CKL/weightbench-runs" target="_blank" rel="noopener">Accepted runs, as a dataset</a></li>
+      <li><a href="https://github.com/C-K-Loan/weightbench-community/issues" target="_blank" rel="noopener">Something unclear? Open an issue</a></li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>
