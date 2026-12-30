@@ -228,7 +228,7 @@ def verify_submission(args: argparse.Namespace) -> dict:
          f"re-scored value differs from result.json on {len(score_mismatch)} runs" if score_mismatch else
          f"re-scored values equal result.json s_wb within {TOL:g}")
     ids = {r["system_sha256"] for r in runs if not r["infra"]}
-    logs = [r["files"]["transcript.jsonl"] for r in runs if not r["infra"] and "transcript.jsonl" in r["files"]]
+    logs = [r["log_sha256"] for r in runs if r["log_sha256"]]
     _add(checks, "run_once", "fail" if len(set(logs)) < len(logs) else "pass",
          "no transcript twice" if len(set(logs)) == len(logs) else "the same transcript is in more than one run")
     _add(checks, "system_same_settings", "fail" if len(ids) > 1 and kind == "fixed" else "pass",
@@ -335,11 +335,21 @@ def _run_one(run_dir: Path, name: str, bench, weightbench_verify, art_root: Path
            "score_ours": score, "score_claimed": claimed, "counted": counted, "valid": bool(valid),
            "quarantined": quarantined, "flags": flags, "level": meta.get("level") if isinstance(meta.get("level"), int) else None,
            "output_tokens": output_tokens, "wall_s": float(wall) if isinstance(wall, (int, float)) and not isinstance(wall, bool) else None,
-           "infra": infra, "files": files,
+           "infra": infra, "files": files, "log_sha256": log_hash(run_dir, files),
            "tuned": bool((meta.get("provenance") if isinstance(meta.get("provenance"), dict) else {}).get("tuned_on_benchmark", True)),
            "harness_verified": fingerprint.verified(harness, run_dir),
            "system_sha256": meta["system_sha256"] if re.fullmatch("[0-9a-f]{64}", str(meta.get("system_sha256"))) else None}
     return rec, problems, failed_wb, failed_rs, mismatch, system, fake
+
+
+def log_hash(run_dir: Path, files: dict) -> str | None:
+    """hash of the transcript, to find a run that is handed in twice; None when it is too short to tell two runs apart"""
+    try:
+        with open(run_dir / "transcript.jsonl", "rb") as f:
+            lines = sum(1 for _ in zip(f, range(3)))
+    except OSError:
+        return None
+    return files.get("transcript.jsonl") if lines > 2 else None
 
 
 def build_report(args, commit, checks, runs, system, kind, *, incomplete, user=None, sub_id=None, levels=None,

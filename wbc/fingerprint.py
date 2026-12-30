@@ -93,11 +93,12 @@ def served_models(run_dir: Path) -> set[str]:
 
 def verified(harness: dict, run_dir: Path) -> str:
     """registered: code and added prompt are a released version in agents/registry.json, with any model and model settings, but the
-    released limits. vendor: Claude Code or Codex through the benchmark's own adapter, known by the version only. declared: the
+    released limits. vendor: Claude Code through the benchmark's own adapter, known by the version in its log (Codex: not yet). declared: the
     contributor's word."""
     name, adapter = harness.get("name"), harness.get("adapter")
-    if (name, adapter) in (("claude-code", "claude"), ("codex", "codex")):
-        return "declared" if "__cmd-" in run_dir.name else "vendor"
+    if (name, adapter) == ("claude-code", "claude"):
+        seen = first_event(run_dir / "transcript.jsonl").get("claude_code_version")
+        return "vendor" if seen and seen == harness.get("version") and "__cmd-" not in run_dir.name else "declared"
     try:
         entry = json.loads(REGISTRY.read_text())[name][harness["version"]]
     except (OSError, LookupError, ValueError, TypeError):
@@ -121,7 +122,8 @@ def system_sha256(run: dict, *, released_sha: str) -> str:
     c |= {"harness": run["harness"], "prompt": "released" if run["prompt_sha256"] == released_sha else run["prompt_sha256"],
           "fingerprints": {k: fp[k] for k in HASHES}} | {k: cfg[k] for k in ("role_prompts_sha256", "prompt_additions", "team_topology", "team_messaging")}
     if not fp["harness_config_sha256"]:                            # else the settings are in that hash
-        c |= {"reasoning_effort": run["reasoning_effort"]} | {k: cfg[k] for k in ("temperature", "top_p", "max_output_tokens", "system_prompt_sha256", "tools")}
+        effort = run["reasoning_effort"]                           # nothing in the log proves it; the board says so
+        c |= {"reasoning_effort": None if effort in ("default", "unknown", "none", "") else effort}
     return canonical(c)
 
 

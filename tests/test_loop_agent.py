@@ -84,6 +84,8 @@ def test_first_block():
     cmd = "cat > n.md <<'EOF'\nuse\n```python\n1\n```\nEOF\n"
     assert f(f"```bash\n{cmd}```") == ("", cmd, False)
     assert f("```bash\nls\n```\n```bash\npwd\n```")[1:] == ("ls\n", True) and f("```bash\nls") is None and f("DONE") is None
+    assert f("```bash\ngrep -c '```' a.md\n```")[1] == "grep -c '```' a.md\n" and f("```bash\nls```")[1] == "ls"
+    assert f("```bash\nls\n```bash\npwd\n```")[1:] == ("ls\n", True)
 
 
 def test_only_real_length_errors_drop_history():

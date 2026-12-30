@@ -56,3 +56,4 @@ A fleet or team tool of your own is fine as a separate, marked row. It is not a 
 | 1.0 | first version |
 | 1.1 | keeps the first step when it forgets, retries longer, logs times, retries, drops, the served model and why it stopped, tells the model its limits. A new system: do not mix its runs with 1.0 |
 | 1.2 | ends its log properly in every case, survives broken server answers, holds the time limit and memory with endless output and background jobs, forgets steps only when the text really is too long, keeps ``` inside a heredoc |
+| 1.3 | never runs a command that was cut off, keeps ``` in the middle of a line |

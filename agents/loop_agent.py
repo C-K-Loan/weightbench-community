@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""loop-agent 1.2, the reference harness: the model writes one bash command per turn, the loop runs it and shows the output.
+"""loop-agent 1.3, the reference harness: the model writes one bash command per turn, the loop runs it and shows the output.
 It talks to one OpenAI-style server on this machine's loopback: a local model, or agents/relay.py, which holds the key outside the sandbox.
 The model gets the benchmark's released launch prompt word for word. The only added text is prompts/system.md, which explains how to call the tool.
 Every setting is in one config file. The first log line carries the fingerprints of code, config and prompts; agents/registry.json lists the released ones.
@@ -8,8 +8,8 @@ import argparse, hashlib, http.client, json, os, re, select, signal, subprocess,
 from pathlib import Path
 from events import Log
 
-NAME, VERSION, HERE = "loop-agent", "1.2", Path(__file__).resolve().parent
-OPEN, CLOSE = re.compile(r"^[ \t]*```(?:bash|sh|shell)[ \t]*\n", re.M), re.compile(r"```")
+NAME, VERSION, HERE = "loop-agent", "1.3", Path(__file__).resolve().parent
+OPEN, CLOSE = re.compile(r"^[ \t]*```(?:bash|sh|shell)[ \t]*\n", re.M), re.compile(r"^[ \t]*```|```[ \t]*$", re.M)
 HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*[\\'\"]?([A-Za-z_]\w*)")
 TOO_LONG = re.compile(r"context (length|window|size)|maximum context|prompt is too long|input is too long|too many (input |prompt )?tokens", re.I)
 CAP = 100_000  # bytes kept from the start and from the end of an output
@@ -26,14 +26,14 @@ def fingerprint(folder, config, system, launch):
 
 
 def first_block(text):
-    """(text before, command, is there another block?) or None. A ``` inside a heredoc belongs to the command."""
+    """(text before, command, is there another block?) or None. A ``` in the middle of a line or inside a heredoc belongs to the command."""
     m = OPEN.search(text)
     ends = [e.start() for e in CLOSE.finditer(text, m.end())] if m else []
     if not ends:
         return None
     whole = lambda cmd: all(re.search(rf"^\s*{w}\s*$", cmd[h.end():], re.M) for h in HEREDOC.finditer(cmd) for w in [h[1]])
     end = next((e for e in ends if whole(text[m.end():e])), ends[0])
-    return text[:m.start()].strip(), text[m.end():end], bool(OPEN.search(text, end + 3))
+    return text[:m.start()].strip(), text[m.end():end], bool(OPEN.search(text, end))
 
 
 class Stop(Exception):
@@ -75,7 +75,7 @@ def ask(c, a, msgs, log):
             if e.code < 500 and e.code not in (408, 429) or time.time() - start > 600:
                 raise Stop("model_server", f"HTTP {e.code}")
             after = e.headers.get("Retry-After") or ""
-            wait = min(120, int(after)) if after.isdigit() else wait
+            wait = min(120, max(1, int(after))) if after.isdigit() else wait
             why = f"HTTP {e.code}"
         except (OSError, ValueError, http.client.HTTPException, LookupError, TypeError, AttributeError) as e:  # no answer, or not an answer
             if time.time() - start > 600:
@@ -84,8 +84,9 @@ def ask(c, a, msgs, log):
         tries += 1; log.note("retry", why=why, wait=wait); time.sleep(wait)
     text = m["message"].get("content") or ""; think = m["message"].get("reasoning_content") or ""
     if isinstance(text, list):  # some servers send thinking and answer as separate parts
-        think = "".join(t.get("text", "") for p in text if p["type"] == "thinking" for t in p["thinking"])
-        text = "".join(p["text"] for p in text if p["type"] == "text")
+        part = lambda x: x if isinstance(x, str) else "".join(t.get("text") or "" for t in x or [] if isinstance(t, dict))
+        think = "".join(part(p.get("thinking")) for p in text if isinstance(p, dict) and p.get("type") == "thinking")
+        text = "".join(p.get("text") or "" for p in text if isinstance(p, dict) and p.get("type") == "text")
     use = {"input_tokens": u.get("prompt_tokens") or 0, "output_tokens": u.get("completion_tokens") or 0}
     call = {"served_model": d.get("model"), "system_fingerprint": d.get("system_fingerprint"), "seconds": round(time.time() - start, 2), "finish_reason": m.get("finish_reason"), "raw_usage": u}
     if sum(use.values()) + (c["body"].get("max_tokens") or c["body"].get("max_completion_tokens") or 0) > c["context_tokens"]:
@@ -141,7 +142,8 @@ def loop(c, a, log, launch, system):
             text, think, use, call = ask(c, a, msgs, log)
         except Stop as e:  # not the model's fault: the log ends cleanly and says so
             why = e.args[0]; log.note("context_full" if why == "context_full" else "model_server_error", why=e.args[1]); break
-        block, cut = first_block(text), call["finish_reason"] == "length"
+        cut = call["finish_reason"] == "length"
+        block = None if cut else first_block(text)  # half a command is never run
         msgs.append({"role": "assistant", "content": text or "(empty)"})
         if not block:
             log.say(text, None, use, think, call)

@@ -108,6 +108,11 @@ def prepublish(hub, report_path: Path, tmp_dir: Path, now: str | None = None) ->
         return {"action": "comment", "verdict": rep["verdict"], "pr": rep["pr"]}
     if rep["verdict"] != "pass":
         raise Refused("unknown verdict")
+    from pipeline.approve import already_in
+    why = already_in(rep, [x for x in (hub.read("runs", "index.jsonl") or b"").splitlines() if x.strip()])
+    if why:
+        hub.comment(common.INBOX, rep["pr"], clean_text(why, 600).replace("@", "(at)"))
+        return {"action": "comment", "verdict": "already in the dataset", "pr": rep["pr"]}
     if rep["fake"] and not isinstance(hub, LocalHub):
         raise Refused("test data never goes on a real board")
     if not rep["runs"]:

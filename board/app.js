@@ -70,7 +70,7 @@
   function pool(rows) {
     const by = new Map(), out = [];
     rows.forEach(function (r) {
-      const key = r.e.system_sha256 ? JSON.stringify([r.e.author, r.e.system_sha256, r.e.system, r.e.harness_verified]) : null;
+      const key = r.e.system_sha256 ? JSON.stringify([r.e.author, r.e.system_sha256]) : null;
       if (!key || (r.state !== "few" && r.state !== "ranked")) { out.push(r); return; }
       const first = by.get(key);
       if (!first) { by.set(key, r); out.push(r); return; }
@@ -79,9 +79,15 @@
       MAIN_TASKS.forEach(function (t) { e.per_task[t] = (first.e.per_task[t] * n + r.e.per_task[t] * m) / (n + m); });
       e.repeats = n + m; e.flagged = (first.e.flagged || 0) + (r.e.flagged || 0); e.n_runs = (first.e.n_runs || 0) + (r.e.n_runs || 0);
       e.infra = (first.e.infra || 0) + (r.e.infra || 0); e.lo = null; e.hi = null;
-      e.se_runs = isNum(first.e.se_runs) && isNum(r.e.se_runs) ? Math.sqrt(Math.pow(n * first.e.se_runs, 2) + Math.pow(m * r.e.se_runs, 2)) / (n + m) : null;
-      first.e = e; first.pooled = (first.pooled || 1) + 1; first.mean = mainMean(e);
-      first.state = e.repeats < MIN_REPEATS ? "few" : "ranked";
+      const s1 = first.e.se_runs, s2 = r.e.se_runs;   // only one known: keep it, which is too large rather than too small
+      e.se_runs = isNum(s1) && isNum(s2) ? Math.sqrt(Math.pow(n * s1, 2) + Math.pow(m * s2, 2)) / (n + m) : isNum(s1) ? s1 : isNum(s2) ? s2 : null;
+      first.e = e; first.pooled = (first.pooled || 1) + 1; first.mean = e.mean = mainMean(e);
+      first.state = e.repeats < MIN_REPEATS || !isNum(e.se_runs) ? "few" : "ranked";
+    });
+    // Without a config in the log nothing proves the effort. Two rows that differ only there are marked, so a reader can judge.
+    out.forEach(function (r) {
+      const like = function (o) { return o.e.author === r.e.author && o.e.system && r.e.system && o.e.system.model === r.e.system.model && o.e.system.harness === r.e.system.harness; };
+      r.twin = r.e.harness_verified === "vendor" && out.some(function (o) { return o !== r && like(o); });
     });
     return out;
   }
@@ -160,6 +166,7 @@
     const chips = el("span", "chips");
     if (r.state === "pending") chips.append(chip("dash", "pending approval"));
     if (r.pooled) chips.append(chip("", r.pooled + " submissions put together"));
+    if (r.twin) chips.append(chip("dash", "same author and model twice, effort only declared"));
     if (r.tied) chips.append(chip("ok", "tied"));
     if (r.state === "few") chips.append(chip("dash", isNum(e.repeats) ? repeatsWord(e.repeats) : "repeats unknown"));
     if (r.state === "other") chips.append(chip("dash", "not ranked: " + r.reason));

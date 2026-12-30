@@ -146,7 +146,7 @@
   "subject_seed": 0,
   "submitted_candidate_id": null,
   "submitter": "SUBMITTER",
-  "system_sha256": "95426f876f5f946435727924175e4e15d75f3baa70ac976d43ae9e813b47b9f6",
+  "system_sha256": "940816ab3425c036baa3fb865674620a4dc843a6de7fae5250ee94db846e2bd2",
   "task_id": "TR05-DEAD-001",
   "tokens_used": {
     "cache_read": 0,

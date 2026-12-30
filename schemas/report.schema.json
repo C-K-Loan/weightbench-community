@@ -64,6 +64,7 @@
           "wall_s": {"type": ["number", "null"]},
           "infra": {"type": "boolean"},
           "tuned": {"type": "boolean"},
+          "log_sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"},
           "harness_verified": {"type": "string", "enum": ["registered", "vendor", "declared"]},
           "system_sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"},
           "files": {
