@@ -37,6 +37,9 @@ MAY_FOLLOW = {
     "G": {"n_agents": "G", "formation": "G", "config.team_messaging": "G", "config.role_prompts_sha256": "GM"},
     "M": {"prompt_sha256": "M", "config.prompt_additions": "ME", "config.system_prompt_sha256": "M", "config.role_prompts_sha256": "M"},
 }
+# The 13 axes in words, as column names of the dataset table.
+AXIS_NAMES = {"A": "target", "B": "author", "C": "feedback", "D": "tools", "E": "knowledge", "F": "budget", "G": "team", "H": "training",
+              "I": "test", "J": "repeats", "K": "released", "L": "start", "M": "prompt"}
 FIXED_AXES = {"B": "llm", "H": "forbidden", "I": "hidden", "J": "CI", "L": None}
 
 
@@ -116,6 +119,12 @@ def derive_axes(run: dict, *, task_id: str, submission: str, released_sha: str, 
         "A": a, "B": "llm", "C": c, "D": d, "E": e, "F": f, "G": g, "H": "forbidden", "I": "hidden",
         "J": "CI" if repeats >= 3 else "none", "K": k, "L": l, "M": m,
     }
+
+
+def axis_values(run: dict) -> dict[str, list[str]]:
+    """The axes of a packed run as lists of words, the same shape for all of them. Empty for a run without them."""
+    axes = run.get("axes") or {}
+    return {a: [str(v) for v in (axes[a] if isinstance(axes[a], list) else [axes[a]])] for a in AXES if axes.get(a) is not None}
 
 
 def changed(run: dict, *, axes: dict, task_wall: int, task_feedback: dict) -> list[str]:

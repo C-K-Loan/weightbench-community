@@ -39,6 +39,13 @@ def _tree_hashes(root: Path) -> dict[str, str]:
     return out
 
 
+def axis_columns(meta: dict) -> dict:
+    """The place of a run in the taxonomy, as columns of the dataset table."""
+    from wbc.axes import AXIS_NAMES, axis_values
+    axes = axis_values(meta)
+    return {"agents": meta.get("n_agents"), **{f"axis_{a}_{name}": ", ".join(axes[a]) if a in axes else None for a, name in AXIS_NAMES.items()}}
+
+
 def index_row(run: dict, rep: dict, sub: Path, rel_root: str, now: str) -> dict:
     meta = json.loads((sub / "runs" / run["run_id"] / "run.json").read_text())
     plan, path = {}, sub / "experiment.json"
@@ -50,7 +57,17 @@ def index_row(run: dict, rep: dict, sub: Path, rel_root: str, now: str) -> dict:
             "system_sha256": run.get("system_sha256"), "harness_verified": run.get("harness_verified", "declared"),
             **{k: v for k, v in (meta.get("fingerprints") or {}).items() if k.endswith("sha256")},
             "kind": rep["kind"], "sample": int(run["run_id"].rsplit("__r", 1)[1]), "config_sha256": meta.get("config_sha256"), "prompt_sha256": meta.get("prompt_sha256"),
-            "author": rep["author"], "submission": rep["submission_id"], "transcript_sha256": run["files"].get("transcript.jsonl"), "accepted_at": now, "path": f"{rel_root}/runs/{run['run_id']}", **plan}
+            "author": rep["author"], "submission": rep["submission_id"], "transcript_sha256": run["files"].get("transcript.jsonl"), "accepted_at": now, "path": f"{rel_root}/runs/{run['run_id']}", **axis_columns(meta), **plan}
+
+
+def entry_taxonomy(metas: list[dict]) -> dict:
+    """What the board shows of the runs of one entry: how many agents, and every value its runs have on each of the 13 axes."""
+    from wbc.axes import axis_values
+    axes: dict[str, set] = {}
+    for m in metas:
+        for a, values in axis_values(m).items():
+            axes.setdefault(a, set()).update(values)
+    return {"agents": sorted({m["n_agents"] for m in metas if m.get("n_agents")}), "axes": {a: sorted(v) for a, v in sorted(axes.items())}}
 
 
 def experiment_sides(rows: list[dict]) -> dict | None:
@@ -143,6 +160,7 @@ def approve(hub, pr: int, by: str, *, own_runs: bool, tmp_dir: Path, now: str | 
     entry["approved_at"] = now
     entry["approved_by"] = by
     entry["trace_path"] = rel_root
+    entry |= entry_taxonomy([json.loads((sub / "runs" / r["run_id"] / "run.json").read_text()) for r in rep["runs"]])
     sides = experiment_sides(new)
     if sides:
         entry["experiment"] = sides

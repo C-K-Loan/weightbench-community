@@ -168,3 +168,19 @@ def test_the_index_names_the_changed_field(lab):
     row = index_row(run, rep, root, "x", "now")
     assert (row["experiment"], row["field_changed"], row["field_value"]) == ("fewer-turns", "budget_turns", "100")
     assert "experiment" not in index_row(run, {**rep, "kind": "fixed"}, root, "x", "now")
+    assert row["agents"] == 1 and row["axis_G_team"] == "single" and row["axis_F_budget"] == "turns, time"
+    assert sum(k.startswith("axis_") for k in row) == 13
+
+
+def test_the_board_entry_carries_the_axes_of_its_runs(lab):
+    from pipeline import common
+    from pipeline.approve import entry_taxonomy
+    root = lab("fewer-turns", PLAN, TURNS)
+    metas = [json.loads(p.read_text()) for p in sorted(root.glob("runs/*/run.json"))]
+    team = json.loads(json.dumps(metas[0])); team["n_agents"] = 3; team["axes"]["G"] = "roles"
+    got = entry_taxonomy([*metas, team])
+    assert got["agents"] == [1, 3] and got["axes"]["G"] == ["roles", "single"] and len(got["axes"]) == 13
+    assert entry_taxonomy([{"n_agents": 1}]) == {"agents": [1], "axes": {}}     # a run from before the axes existed
+    schema = json.loads((common.ROOT / "schemas/board.schema.json").read_text()) if hasattr(common, "ROOT") else json.load(open("schemas/board.schema.json"))
+    allowed = schema["properties"]["entries"]["items"]["properties"]["axes"]["properties"]["A"]["items"]["pattern"]
+    assert all(re.search(allowed, v) for values in got["axes"].values() for v in values)

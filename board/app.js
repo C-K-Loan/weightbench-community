@@ -9,7 +9,7 @@
 
   const state = {
     groups: [], data: null, text: null, known: null, fresh: new Map(),
-    open: new Set(), filter: "all", busy: false, failed: false,
+    open: new Set(), filter: "all", axis: {}, axisKey: "", busy: false, failed: false,
     goodAt: null, checkedAt: null
   };
 
@@ -31,6 +31,38 @@
   function chip(kind, text) { return el("span", "chip" + (kind ? " " + kind : ""), text); }
   function taskNames(e) {
     return e.per_task && typeof e.per_task === "object" ? Object.keys(e.per_task).sort() : [];
+  }
+
+  // The 13 experiment design axes. The check works them out for every run, nobody types them in.
+  const AXES = { A: "Target", B: "Author", C: "Feedback", D: "Tools", E: "Knowledge", F: "Budget", G: "Team", H: "Training", I: "Test", J: "Repeats", K: "Released", L: "Start", M: "Prompt" };
+  const WORDS = {
+    A: { read: "read weights", edit: "edit weights", scratch: "write from zero", repair: "repair weights" }, B: { llm: "an AI model" },
+    C: { "k runs": "limited test runs", none: "no test runs" }, D: { sandbox: "sandbox, no network", full: "with network", none: "no tools" },
+    E: { spec: "task text only", hint: "with hints", data: "with examples" }, G: { single: "one agent", roles: "team with roles" },
+    J: { CI: "3 or more", none: "fewer than 3" }, K: { none: "nothing" }, L: { zero: "empty network", pretrained: "trained network", damaged: "damaged network" }
+  };
+  const valuesOf = function (e, a) { return e.axes && Array.isArray(e.axes[a]) ? e.axes[a].map(String) : []; };
+  const word = function (a, v) { return (WORDS[a] && WORDS[a][v]) || v; };
+  const isTeam = function (e) { return Array.isArray(e.agents) && e.agents.some(function (n) { return n > 1; }); };
+
+  // One list per axis on which the entries differ. Rebuilt only when the choices change, so an open list does not close.
+  function axisFilters(entries) {
+    const known = entries.filter(function (e) { return e.axes; });
+    const show = Object.keys(AXES).filter(function (a) { return a !== "J" && new Set(known.map(function (e) { return valuesOf(e, a).join("|"); })).size > 1; });
+    const lists = show.map(function (a) { return [a, Array.from(new Set(known.flatMap(function (e) { return valuesOf(e, a); }))).sort()]; });
+    const key = JSON.stringify(lists);
+    if (key === state.axisKey) return;
+    state.axisKey = key;
+    Object.keys(state.axis).forEach(function (a) { if (!lists.some(function (l) { return l[0] === a && l[1].includes(state.axis[a]); })) delete state.axis[a]; });
+    $("axes").replaceChildren(...lists.map(function (l) {
+      const label = el("label", null, AXES[l[0]] + " "), sel = el("select");
+      sel.dataset.axis = l[0];
+      const any = el("option", null, "any"); any.value = ""; sel.append(any);
+      l[1].forEach(function (v) { const o = el("option", null, word(l[0], v)); o.value = v; sel.append(o); });
+      sel.value = state.axis[l[0]] || "";
+      label.append(sel);
+      return label;
+    }));
   }
 
   // One row per entry. state: pending | ranked | few | other.
@@ -127,6 +159,7 @@
   }
 
   function passes(r) {
+    if (!Object.keys(state.axis).every(function (a) { return valuesOf(r.e, a).includes(state.axis[a]); })) return false;
     if (state.filter === "ranked") return r.rank !== null;
     if (state.filter === "pending") return r.state === "pending";
     return true;
@@ -171,6 +204,7 @@
     nm.append(el("small", null, harness + " · " + effort));
     const chips = el("span", "chips");
     if (r.state === "pending") chips.append(chip("dash", "pending approval"));
+    if (isTeam(e)) chips.append(chip("", "team of " + Math.max.apply(null, e.agents)));
     if (r.pooled) chips.append(chip("", r.pooled + " submissions put together"));
     if (r.twin) chips.append(chip("dash", "same author and model twice, effort only declared"));
     if (r.tied) chips.append(chip("ok", "tied"));
@@ -231,6 +265,15 @@
     row("Author", txt(e.author));
     det.append(dl);
 
+    if (e.axes) {
+      det.append(el("h4", null, "Place in the taxonomy, 13 design axes"));
+      const ax = el("dl", "kv");
+      Object.keys(AXES).forEach(function (a) {
+        const vals = valuesOf(e, a).map(function (v) { return word(a, v); });
+        ax.append(el("dt", null, a + "  " + AXES[a]), el("dd", null, vals.length ? vals.join(", ") : "unknown"));
+      });
+      det.append(ax);
+    }
     const tasks = taskNames(e);
     if (tasks.length && !exp) {
       det.append(el("h4", null, "Score per task"));
@@ -288,13 +331,14 @@
     const frag = document.createDocumentFragment();
     let shown = 0;
     if (d) {
+      axisFilters(d.entries);
       for (const g of state.groups) {
         const rows = g.rows.filter(passes);
         if (!rows.length) continue;
         shown += rows.length;
         frag.append(groupEl(g, rows, testData));
       }
-      if (!shown) frag.append(el("p", "empty", state.filter === "all" ? "No entries yet." : "No " + state.filter + " entries."));
+      if (!shown) frag.append(el("p", "empty", state.filter === "all" && !Object.keys(state.axis).length ? "No entries yet." : "No entries match these filters."));
     } else {
       frag.append(el("p", "empty", "Loading..."));
     }
@@ -367,6 +411,12 @@
     Array.from($("filters").querySelectorAll("button")).forEach(function (x) {
       x.setAttribute("aria-pressed", x === b ? "true" : "false");
     });
+    render();
+  });
+  $("axes").addEventListener("change", function (ev) {
+    const a = ev.target.dataset.axis;
+    if (!a) return;
+    if (ev.target.value) state.axis[a] = ev.target.value; else delete state.axis[a];
     render();
   });
   $("groups").addEventListener("click", function (ev) {
