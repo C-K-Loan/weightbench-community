@@ -1,5 +1,5 @@
 ---
-title: WeightBench Community Runs
+title: Agents vs Weights, WeightBench runs
 emoji: 📊
 colorFrom: yellow
 colorTo: gray

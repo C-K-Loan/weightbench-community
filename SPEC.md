@@ -24,7 +24,7 @@ counted = 0 if quarantined or invalid, else score_ours; infra runs are not count
 {schema:"wbc-board/0.1", updated, test_data: bool, entries:[{id:"<author>/<submission_id>", status:"pending"|"approved", pr, author, kind, level, fake, system, mean, lo, hi, n_runs, n_tasks, repeats, flagged, infra, per_task:{task: mean}, submitted_at, approved_at, approved_by, trace_path}], changes:[{date, text}]}
 
 ## board/ (package C)
-Static: index.html, app.js, style.css, fonts/, data/board.json. Strict CSP, no inline script or style, no CDN, textContent only. Reloads data/board.json every 60 s and updates without a page reload.
+Static: community.html (index.html leads to agents-vs-weights/), app.js, style.css, fonts/, data/board.json. Strict CSP, no inline script or style, no CDN, textContent only. Reloads data/board.json every 60 s and updates without a page reload.
 
 ## File ownership
 A: wbc/, schemas/run*, schemas/submission*, schemas/candidates*, tests/test_wbc*, skill/. B: pipeline/, .github/, schemas/report*, schemas/board*, tests/test_pipeline*. C: board/, tests/test_board*. Lead: fakes/, agents/, SPEC.md, CONTRACT.md, README.

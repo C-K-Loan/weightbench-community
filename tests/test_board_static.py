@@ -11,7 +11,7 @@ def read(name):
 
 
 def test_csp_is_strict():
-    html = read("index.html")
+    html = read("community.html")
     m = re.search(r'Content-Security-Policy" content="([^"]+)"', html)
     assert m, "CSP meta missing"
     policy = m.group(1)
@@ -21,7 +21,7 @@ def test_csp_is_strict():
 
 
 def test_no_inline_script_style_or_handlers():
-    html = read("index.html")
+    html = read("community.html")
     assert not re.search(r"<script(?![^>]*\bsrc=)", html)
     assert "<style" not in html
     assert not re.search(r"\sstyle=", html)
@@ -29,8 +29,8 @@ def test_no_inline_script_style_or_handlers():
 
 
 def test_all_pages_share_the_menu_and_the_rules():
-    policy = re.search(r'Content-Security-Policy" content="([^"]+)"', read("index.html"))[1]
-    for name in ("index.html", "how-to-contribute.html"):
+    policy = re.search(r'Content-Security-Policy" content="([^"]+)"', read("community.html"))[1]
+    for name in ("community.html", "how-to-contribute.html"):
         html = read(name)
         assert policy in html and "<style" not in html and not re.search(r"\s(style|on[a-z]+)=", html)
         assert html.count("aria-current") == 1
@@ -42,7 +42,7 @@ def test_no_markup_apis_and_no_network_urls():
     js = read("app.js")
     for bad in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function"):
         assert bad not in js, bad
-    for f in ("index.html", "app.js", "style.css"):
+    for f in ("index.html", "community.html", "app.js", "style.css"):
         assert not re.search(r"https?://", read(f)), f
 
 
