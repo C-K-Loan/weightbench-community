@@ -218,10 +218,10 @@
     row("Model", txt(sys.model));
     row("Harness", [txt(sys.harness), sys.harness_version ? String(sys.harness_version) : ""].join(" ").trim());
     row("Effort", sys.reasoning_effort === null ? "not set" : txt(sys.reasoning_effort));
-    row("Runs", txt(e.n_runs) + " runs, " + txt(e.n_tasks) + " tasks, " + txt(e.repeats) + " repeats per task");
-    row("System id", e.system_sha256 ? String(e.system_sha256).slice(0, 12) + ", harness " + txt(e.harness_verified) : "none, sent in before 2026-12-30");
-    row("Kind, level", txt(e.kind) + ", " + txt(e.level));
     const exp = sidesOf(e);
+    row("Runs", txt(e.n_runs) + " runs, " + txt(e.n_tasks) + (e.n_tasks === 1 ? " task" : " tasks") + (exp ? ", " + exp.length + " settings" : ", " + txt(e.repeats) + (e.repeats === 1 ? " repeat per task" : " repeats per task")));
+    row("System id", e.system_sha256 ? String(e.system_sha256).slice(0, 12) + ", harness " + txt(e.harness_verified) : exp ? "one per setting, see the dataset" : "none, sent in before 2026-12-30");
+    row("Kind, level", txt(e.kind) + ", " + txt(e.level));
     if (exp) row("Experiment", txt(e.experiment.name) + ", only " + txt(e.experiment.field) + " differs: " + exp.map(function (s) { return txt(s.value) + " = " + s.mean.toFixed(2) + " (" + txt(s.runs) + " runs)"; }).join(", "));
     row("Pull request", isNum(e.pr) ? "#" + e.pr : "unknown");
     row("Submitted", txt(e.submitted_at));
@@ -232,7 +232,7 @@
     det.append(dl);
 
     const tasks = taskNames(e);
-    if (tasks.length) {
+    if (tasks.length && !exp) {
       det.append(el("h4", null, "Score per task"));
       const list = el("ul", "tasks");
       for (const t of tasks) {
