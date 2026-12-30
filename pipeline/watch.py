@@ -67,7 +67,12 @@ def cycle(hub, state: dict, template: list[str], timeout: int = 120, save=lambda
             continue
         day = [t for t in state.setdefault("checks", {}).get(author, []) if t > time.time() - 86400]
         if len(day) >= MAX_CHECKS_PER_DAY:
-            actions.append({"action": "waits", "num": num, "why": "checks per day used up"})
+            if str(num) not in state.setdefault("told_to_wait", []):
+                state["told_to_wait"].append(str(num))
+                save()
+                hub.comment(common.INBOX, num, f"in the queue: we run at most {MAX_CHECKS_PER_DAY} checks per author in 24 hours. "
+                                               "This one starts by itself later, you do not have to do anything")
+                actions.append({"action": "waits", "num": num, "why": "checks per day used up"})
             continue
         state["checks"][author] = day + [time.time()]
         argv = argv_for(template, num, sha, author)

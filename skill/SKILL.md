@@ -206,7 +206,7 @@ env -i HOME="$RUNHOME" PATH="$WB_HARNESS_VENV/bin:$RUNHOME/.local/bin:/usr/bin:/
 | The agent never started (`run_task.sh` says so; the transcript holds an error message, no model answer and no command) | Not a result, although the benchmark writes a flagged 0 | As above: `infra_runs`, fix the cause, next free number |
 | `quarantined: true` | Flagged, counts 0 | Keep it. Read the flag, add a comment, let someone else decide |
 | Login error, usage limit, network failure, full disk, evaluator crash | Not a result | Keep the folder and submit it too: in `meta.json` add `"infra_runs": {"<run_id>": "what broke"}`. Run again with the next free sample number |
-| No `result.json`: the run was stopped or the machine went down | Not scored | Keep the folder. Name it and say honestly why under `infra_runs`; `pack` stops until you do, and the reviewer sees it. Then the next free number |
+| No `result.json`: the run was stopped or the machine went down | Not scored | Keep the folder on your side, `pack` does not send it. Name it and say honestly why under `infra_runs`; `pack` stops until you do, and the reviewer sees it. Then the next free number. `runs_planned` stays as it was |
 | `RESULT: FAIL` | Damaged evidence | Do not submit it as a result. Report it |
 | The model id in the trace is not the one you asked for | Wrong label | Stop. Find out why before you run more |
 

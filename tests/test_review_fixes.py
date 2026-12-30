@@ -116,3 +116,6 @@ def test_watcher_has_a_daily_limit_and_answers_after_three_failures():
     assert "not your fault" in said and state["started"][str(num)] == sha
     state = {"started": {}, "over_limit": [], "checks": {"testuser": [time.time()] * watch.MAX_CHECKS_PER_DAY}}
     assert watch.cycle(hub, state, ["false"])[0]["action"] == "waits"
+    assert watch.cycle(hub, state, ["false"]) == []   # told once, then quiet
+    said = (hub._repo_dir("inbox") / "prs" / str(num) / "comments.jsonl").read_text()
+    assert said.count("in the queue") == 1 and str(num) not in state["started"]
