@@ -193,6 +193,9 @@ def verify_submission(args: argparse.Namespace) -> dict:
     systems: set[tuple] = set()
     fake = False
     levels: list[str] = []
+    from wbc import dummy
+    dry_run = bool(present) and all(dummy.is_dummy({p.name: common.sha256_file(p) for p in (sub_dir / "runs" / r).iterdir() if p.is_file()}) for r in present)
+    args.allow_fake = args.allow_fake or dry_run  # the ready-made dry run may pass; prepublish never puts it on the board
     contract = _contract_findings(sub_dir, args.allow_fake, bench_root)
     if any(c["status"] == "fail" and c["id"] in UNSAFE for c in contract):
         art_root = None                                      # never open a file for grading that failed a safety check

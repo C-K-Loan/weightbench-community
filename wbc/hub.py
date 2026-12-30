@@ -204,6 +204,9 @@ class LocalHub:
         with open(d / "comments.jsonl", "a") as f:
             f.write(json.dumps({"at": _now(), "text": str(text)}) + "\n")
 
+    def pr_url(self, repo: str, num: int) -> str:
+        return f"{repo} #{num}"
+
     def close_pr(self, repo: str, num: int, reason: str) -> None:
         meta = self._meta(repo, num)
         meta["status"] = "closed"
@@ -229,6 +232,12 @@ class HFHub:
 
     def _id(self, repo: str) -> str:
         return f"{self.owner}/weightbench-{_check_repo(repo)}"
+
+    def whoami(self) -> str:
+        return self._api().whoami()["name"]
+
+    def pr_url(self, repo, num) -> str:
+        return f"https://huggingface.co/datasets/{self._id(repo)}/discussions/{num}"
 
     def open_pr(self, repo, src_dir, title, author) -> int:
         api = self._api()

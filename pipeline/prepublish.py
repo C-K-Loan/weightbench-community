@@ -16,6 +16,7 @@ import tempfile
 from pathlib import Path
 
 from pipeline import common
+from wbc import dummy
 from pipeline.common import Refused, clean_text
 
 
@@ -28,6 +29,12 @@ def open_pr_at(hub, pr: int, sha: str, author: str) -> None:
         raise Refused("report is for an older commit of the pull request")
     if meta["author"] != author:
         raise Refused("report author differs from the pull request author")
+
+
+DRY_RUN = ("Hi {user}, your dry run worked. This is the ready-made dummy, so it does not go on the board, and I close it now.\n\n"
+           "What just happened: your pull request was found, its files were fetched, checked in a sandbox on GitHub ({n} checks passed) "
+           "and scored again, and the result came back here. A real submission takes exactly the same way, and then waits on the board "
+           "as \"pending approval\".\n\nNext: run one real task, see README.md, \"Your first real run\".")
 
 
 def pending_entry(rep: dict, now: str) -> dict:
@@ -62,6 +69,11 @@ def prepublish(hub, report_path: Path, tmp_dir: Path, now: str | None = None) ->
     if errors:
         raise Refused("report fails the strict schema: " + clean_text(errors[0], 200))
     open_pr_at(hub, rep["pr"], rep["sha"], rep["author"])
+    if rep["verdict"] == "pass" and rep["runs"] and all(dummy.is_dummy(r["files"]) for r in rep["runs"]):
+        n = sum(c["status"] == "pass" for c in rep["checks"])
+        hub.comment(common.INBOX, rep["pr"], DRY_RUN.format(user=rep["author"], n=n))
+        hub.close_pr(common.INBOX, rep["pr"], "dry run finished, not a real entry")
+        return {"action": "dry_run", "pr": rep["pr"]}
     if rep["verdict"] in ("reject", "incomplete"):
         hub.comment(common.INBOX, rep["pr"], comment_text(rep))
         return {"action": "comment", "verdict": rep["verdict"], "pr": rep["pr"]}

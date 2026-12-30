@@ -1,28 +1,58 @@
 # WeightBench Community Runs (unofficial)
-Send runs of the WeightBench benchmark (arXiv 2611.18553), get them checked, see them on a board.
-Tests run against a stand-in hub made of local folders.
 
-| Part | What it does |
+Run [WeightBench](https://github.com/Aayush-Marasini/WeightBench) (arXiv 2611.18553) with any AI agent, send in the runs, and get them checked, scored again and shown on a shared board. Not an official part of WeightBench.
+
+**[Board](https://huggingface.co/spaces/CKL/weightbench-board)** · **[Submissions](https://huggingface.co/datasets/CKL/weightbench-inbox/discussions)** · **[Accepted runs](https://huggingface.co/datasets/CKL/weightbench-runs)** · **[Checks](https://github.com/C-K-Loan/weightbench-community/actions/workflows/verify.yml)**
+
+## Try it first: the dry run (2 minutes, no model, no compute)
+
+```bash
+git clone https://github.com/C-K-Loan/weightbench-community && cd weightbench-community
+pip install "huggingface_hub==2.7.0"
+hf auth login                      # a token with write access, from huggingface.co/settings/tokens
+python -m wbc dummy --send
+```
+
+This opens a real pull request with a ready-made dummy. The bot fetches it, checks it, answers in the pull request after about 3 minutes, and closes it as a dry run. Nothing goes on the board. If you see the answer, your setup works.
+
+## Your first real run
+
+1. **Set up the benchmark:** [`skill/SKILL.md`](skill/SKILL.md), step 4. Linux, no graphics card needed.
+2. **Pick a harness:** we recommend the reference harness, `agents/loop_agent.py`, the same small loop for every model. Claude Code, Codex or your own work too: [`HARNESSES.md`](HARNESSES.md).
+3. **Run one task,** for example `TR05-DEAD-001`. Then the rest you planned. Keep every run, also the zeros.
+4. **Pack, check, send:**
+
+```bash
+python -m wbc meta-template > meta.json      # fill in every <...>
+python -m wbc pack <runs folder> --kind fixed --submitter <your HF name> --slug <short-name> --out out --meta meta.json --bench <WeightBench folder>
+python -m wbc check  out/submissions/<your HF name>/<id> --bench <WeightBench folder>
+python -m wbc submit out/submissions/<your HF name>/<id> --author <your HF name> --bench <WeightBench folder>
+```
+
+Or give [`skill/SKILL.md`](skill/SKILL.md) to your agent and say "send PR" at the end.
+
+**Submissions are public** as soon as you send them, with the full traces. `pack` removes home paths, emails and keys it recognises. Look through the files yourself before you send them.
+
+## What happens to a submission
+
+1. Our watcher sees the pull request and fetches exactly that commit.
+2. GitHub checks it in a sandbox and scores every run again with the original networks.
+3. The bot answers. If all is well, the board shows it in gray as "pending approval".
+4. A maintainer accepts it: the runs go into the dataset, one table row each, and the entry gets its rank.
+
+Pull requests are never merged. A closed one with "accepted" is in.
+
+## In this repo
+
+| Part | What it is |
 |---|---|
-| `skill/SKILL.md` | walks an agent through run, pack, check, "send PR" |
-| `wbc/` | `python -m wbc pack`, `check`, `submit` |
-| `pipeline/` | watch, fetch, GitHub check (sandbox, no network, no token), gray entry, approve |
-| `board/` | the static leaderboard |
-| `agents/` | **the reference harness** `loop_agent.py`, its configs and prompt, a relay that keeps API keys out of the sandbox, a fake agent for tests |
-| `HARNESSES.md` | how to use the reference harness, Claude Code, Codex or your own |
-| `fakes/` | makes fake runs and 11 broken submissions, `e2e.sh` runs the whole flow |
-| `CONTRACT.md` | file formats and rules. `SPEC.md`: how the parts fit |
+| `skill/SKILL.md` | the full guide, for people and agents |
+| `CONTRACT.md` | file formats and rules |
+| `HARNESSES.md`, `agents/` | the reference harness, its configs and prompts, and how to bring your own |
+| `wbc/` | `dummy`, `pack`, `check`, `submit` |
+| `pipeline/` | watch, fetch, check, publish, accept |
+| `board/` | the board page |
 
-Test: `WBC_TEST_BENCH=<benchmark checkout> WBC_TEST_TMP=<scratch folder> python -m pytest tests`, then `fakes/e2e.sh <new folder>` (about 3 minutes). Without the two settings, tests that need the benchmark are skipped.
+Tests: `python -m pytest tests`. Tests that need the benchmark are skipped, unless `WBC_TEST_BENCH=<benchmark checkout>` is set.
 
-## How it runs online
-
-1. A contributor opens a pull request on the Hugging Face dataset `weightbench-inbox` (`python -m wbc submit`, or "send PR" to an agent with the skill).
-2. The maintainer's machine sees it (`pipeline.watch`), fetches exactly that commit, and hands the files to GitHub (`pipeline.gh_run`).
-3. GitHub checks and scores it again in a sandbox. That job has no secret and cannot publish.
-4. The maintainer's machine takes the report and adds the gray "pending approval" entry to the board.
-5. A maintainer accepts: `python -m pipeline.approve --hub hf:<owner> --pr N --by <name>`. The runs go into `weightbench-runs`, one table row each, and the entry becomes normal.
-
-The Hugging Face token exists only on the maintainer's machine, at run time.
-
-Setting it up: `python golive.py --owner <hf user> --networks <folder>` only checks and prints the plan. With the owner's yes, the same line with `--yes` creates everything as private.
+This is new: it works, but a full review is still to come. Please open an issue when something is unclear.

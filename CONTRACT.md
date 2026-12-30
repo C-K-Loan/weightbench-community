@@ -224,7 +224,7 @@ The **system** is what a board row ranks: model + reasoning effort + harness nam
 Until the checker tool exists, 5 to 7 are done by hand as the skill describes. Intake repeats all of them and its result is the one that counts.
 
 ## 9. The pull request
-- Target: the intake dataset `<owner>/weightbench-inbox` (working name; private at first, so only the owner can submit until it is switched to public and gated), as a pull request, never a push to main.
+- Target: the intake dataset `CKL/weightbench-inbox` (public), as a pull request, never a push to main.
 - One submission = one pull request. It contains exactly one `submissions/<hf_user>/<submission_id>/` folder and nothing outside it.
 - Commits: as many as needed. The first commit opens the pull request (`hf upload ... --create-pr`; the flag is in the CLI's help, not tried by us). Every further commit goes to the same pull request with `--revision refs/pr/<N>`. `hf upload` splits a large folder into several commits by itself; if you commit by hand, keep each commit under 100 files, for example one commit per task. Never open a second pull request for the same `submission_id`.
 - Intake starts when every run listed in `submission.json.runs` is in the pull request. Until then it only answers "incomplete, waiting".

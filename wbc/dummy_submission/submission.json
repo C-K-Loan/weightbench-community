@@ -1,0 +1,27 @@
+{
+  "attestation": {
+    "all_started_runs_included": true,
+    "did_not_see_answers": true,
+    "evidence_unchanged": true,
+    "may_share": true,
+    "no_private_data": true
+  },
+  "contact": "SUBMITTER",
+  "experiment": null,
+  "fake": true,
+  "harness": {
+    "adapter": "cmd",
+    "name": "dummy",
+    "version": "1.0"
+  },
+  "kind": "fixed",
+  "model": "FAKE-dummy",
+  "runs": [
+    "TR05-DEAD-001__cmd-FAKE-dummy__s0__r62"
+  ],
+  "runs_planned": 1,
+  "runs_started": 1,
+  "schema_version": "wbc-submission/0.1",
+  "submission_id": "20261230-dummy",
+  "submitter": "SUBMITTER"
+}

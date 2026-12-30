@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import TOOL_NAME, TOOL_VERSION
+from . import DEFAULT_HUB, TOOL_NAME, TOOL_VERSION
 
 
 def _cmd_pack(a) -> int:
@@ -51,6 +51,18 @@ def _cmd_submit(a) -> int:
     return 0
 
 
+def _cmd_dummy(a) -> int:
+    from . import dummy
+    if a.out:
+        print(f"wrote {dummy.make(a.author or 'your-name', a.out)}")
+    if a.send:
+        r = dummy.send(a.hub, a.author)
+        print(f"opened pull request #{r['pr']}: {r['url']}\nThe bot answers there in about 3 minutes. Nothing else to do.")
+    if not (a.out or a.send):
+        print("nothing done: use --send to try the whole way, or --out DIR to look at the files first")
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m wbc", description=f"{TOOL_NAME} {TOOL_VERSION}")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -74,12 +86,18 @@ def main(argv=None) -> int:
     c.set_defaults(fn=_cmd_check)
     s = sub.add_parser("submit", help="check, then open a pull request on the intake hub")
     s.add_argument("submission")
-    s.add_argument("--hub", required=True, help="local:<path> or hf:<owner>")
+    s.add_argument("--hub", default=DEFAULT_HUB, help="local:<path> or hf:<owner>")
     s.add_argument("--repo", default="inbox")
     s.add_argument("--author", required=True)
     s.add_argument("--allow-fake", action="store_true")
     s.add_argument("--bench")
     s.set_defaults(fn=_cmd_submit)
+    d = sub.add_parser("dummy", help="try the whole way first: a ready-made dry run, no model, no compute")
+    d.add_argument("--send", action="store_true", help="open the pull request with it")
+    d.add_argument("--out", help="only write the files here")
+    d.add_argument("--hub", default=DEFAULT_HUB)
+    d.add_argument("--author", help="your Hugging Face user name (default: the one you are logged in with)")
+    d.set_defaults(fn=_cmd_dummy)
     m = sub.add_parser("meta-template", help="print the meta.json template for pack")
     m.set_defaults(fn=lambda a: (print(json.dumps(__import__('wbc.pack', fromlist=['x']).meta_template(), indent=2)) or 0))
     a = ap.parse_args(argv)

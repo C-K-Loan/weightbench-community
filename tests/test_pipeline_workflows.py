@@ -25,17 +25,19 @@ def test_verify_job_can_only_read_code_and_has_no_secrets():
     job = jobs["verify"]
     assert job["permissions"] == {"contents": "read"}
     text = yaml.safe_dump(job)
-    assert "secrets." not in text and "HF_TOKEN" not in text
+    assert set(re.findall(r"secrets\.(\w+)", text)) == {"SEAL"} and "HF_TOKEN" not in text
+    assert "actions/cache" not in text
+    assert list(_load("verify.yml")[True]) == ["workflow_dispatch"]
 
 
-def test_no_workflow_uses_a_stored_secret():
+def test_no_workflow_uses_an_account_login():
     for name in ("verify.yml", "tests.yml"):
-        assert "secrets." not in (WF / name).read_text() and "HF_TOKEN" not in (WF / name).read_text()
+        assert "secrets.HF" not in (WF / name).read_text() and "HF_TOKEN" not in (WF / name).read_text()
 
 
 def test_sandbox_is_used_for_verification():
     text = (WF / "verify.yml").read_text(encoding="utf-8")
-    assert "pipeline/sandbox.sh" in text and "pipeline.verify" not in text.replace("pipeline/sandbox.sh", "")
+    assert "pipeline/sandbox.sh" in text and "pipeline.verify" not in text and "pipeline/verify" not in text
 
 
 def test_every_action_is_pinned_by_full_commit():

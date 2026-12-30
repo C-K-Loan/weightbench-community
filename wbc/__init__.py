@@ -14,6 +14,7 @@ TEST_SEED = 0
 # Tasks whose start network is not the paper's (contract section 2, exact_network).
 INEXACT_NETWORK_TASKS = ("TR01-ESC-001", "TR01-ESC-002", "TR01-ESC-003")
 FAKE_PREFIX = "FAKE-"
+DEFAULT_HUB = "hf:CKL"  # where contributions go
 ALLOWED_SUFFIXES = (".json", ".jsonl", ".md", ".npz")
 # Size limits (contract section 1). Decimal megabytes.
 MAX_FILE_BYTES = 25_000_000

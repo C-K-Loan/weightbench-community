@@ -1,0 +1,65 @@
+{
+ "run_id": "TR05-DEAD-001__cmd-FAKE-dummy__s0__r62",
+ "task": "TR05-DEAD-001",
+ "track": "TR05",
+ "tier": "foundational",
+ "agent": "cmd",
+ "model": "FAKE-dummy",
+ "sample": 62,
+ "seed": 0,
+ "condition": "full",
+ "s_wb": 0.0,
+ "s_plus": 0.0,
+ "d_col": 0.0,
+ "edit_cost": 0.0,
+ "edit_cost_terms": {
+  "cost": 0.0
+ },
+ "e_comp": 0.0,
+ "e_budget": 0.0,
+ "n_forward": 0,
+ "n_probe": 0,
+ "valid": false,
+ "formula_version": 3,
+ "edit_budget_use": 0.0,
+ "s_wb_v3": 0.0,
+ "s_wb_v2": 0.0,
+ "details": {
+  "reason": "no submission"
+ },
+ "returncode": 0,
+ "stalled": false,
+ "wall_s": 3.2,
+ "usage": {
+  "total_cost_usd": 0.0,
+  "num_turns": 2,
+  "duration_ms": 3,
+  "is_error": false,
+  "usage": {
+   "input_tokens": 20,
+   "output_tokens": 10
+  }
+ },
+ "audit_flags": [],
+ "quarantined": false,
+ "trace": {
+  "processes": 1,
+  "flops": 0,
+  "weight_matmuls": 0,
+  "forward_chains": 0
+ },
+ "egress_denied": 0,
+ "compute": {
+  "cpu_seconds": 0.08,
+  "cpu_children_seconds": 0.0,
+  "max_rss_kb": 21308.0,
+  "cpu_tree_seconds": 0.117039,
+  "cpu_cap": null,
+  "cpu_tree_source": "sandbox_init",
+  "cpu_tree_root_seconds": 0.1,
+  "cpu_tree_root_guarded": false,
+  "cpu_unguarded_gap": 0.017039,
+  "cpu_tree_max_rss_kb": 21468.0
+ },
+ "ledger_ok": true
+}

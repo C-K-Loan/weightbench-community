@@ -1,5 +1,7 @@
 # Checks one submission. Started by pipeline/gh_run.py on the maintainer's machine, which has already fetched the files.
-# This job has no secret and no Hugging Face login: it reads this repo, checks, and leaves a report. Publishing happens elsewhere.
+# This job has no login of any kind: it checks and leaves a report. Publishing happens elsewhere.
+# Its one secret, SEAL, only opens the start networks: they contain the answers of the benchmark, so they are stored encrypted.
+# Started by hand or by the watcher only: a pull request on GitHub never reaches it.
 # Every action is pinned by its full commit SHA.
 name: verify
 run-name: "verify pr ${{ inputs.pr }} ${{ inputs.sha }}"
@@ -30,7 +32,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
-      contents: read  # only to read this private repo and its release files
+      contents: read  # only to read this repo and its release files
     env:
       PR: ${{ inputs.pr }}
       SHA: ${{ inputs.sha }}
@@ -46,20 +48,14 @@ jobs:
           ref: 8b6c71790a189a5f3482e10f3c270d0d74dd2723
           path: bench
           persist-credentials: false
-      - name: start networks, kept in the cache between runs
-        id: networks
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
-        with:
-          path: networks
-          key: networks-${{ hashFiles('pipeline/networks.sha256') }}
-      - name: get the start networks once
-        if: steps.networks.outputs.cache-hit != 'true'
+      - name: open the start networks, never put into a cache because caches can be read by others
         env:
           GH_TOKEN: ${{ github.token }}
+          SEAL: ${{ secrets.SEAL }}
         run: |
-          gh release download networks --repo "$GITHUB_REPOSITORY" --pattern networks.tar.gz --dir "$RUNNER_TEMP"
-          mkdir -p networks
-          tar -xzf "$RUNNER_TEMP/networks.tar.gz" -C networks --no-same-owner
+          gh release download networks --repo "$GITHUB_REPOSITORY" --pattern networks.enc --dir "$RUNNER_TEMP"
+          mkdir networks
+          openssl enc -d -aes-256-cbc -pbkdf2 -pass env:SEAL -in "$RUNNER_TEMP/networks.enc" | tar -xz -C networks --no-same-owner
       - name: every start network must match the list in this repo
         run: python3 -m pipeline.networks check networks
       - name: get the fetched submission
@@ -85,8 +81,8 @@ jobs:
           SANDBOX_MEM_MB: "8192"
         run: |
           mkdir -p "$RUNNER_TEMP/out"
-          bash pipeline/sandbox.sh --in "$RUNNER_TEMP/in" --bench bench \
-            --artifacts networks --out "$RUNNER_TEMP/out" \
+          bash "$PWD/pipeline/sandbox.sh" --in "$RUNNER_TEMP/in" --bench "$PWD/bench" \
+            --artifacts "$PWD/networks" --out "$RUNNER_TEMP/out" \
             --pr "$PR" --sha "$SHA" --author "$AUTHOR"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:

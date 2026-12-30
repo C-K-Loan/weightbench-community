@@ -1,0 +1,153 @@
+{
+  "agents": [
+    {
+      "agent_id": "main",
+      "model": "FAKE-dummy",
+      "reasoning_effort": null,
+      "role": "single",
+      "tokens_used": {
+        "cache_read": 0,
+        "cache_write": 0,
+        "input": 20,
+        "output": 10
+      },
+      "turns_used": 2
+    }
+  ],
+  "axes": {
+    "A": "repair",
+    "B": "llm",
+    "C": "none",
+    "D": "sandbox",
+    "E": "spec",
+    "F": [
+      "turns",
+      "time"
+    ],
+    "G": "single",
+    "H": "forbidden",
+    "I": "hidden",
+    "J": "none",
+    "K": [
+      "code",
+      "weights",
+      "logs",
+      "scores"
+    ],
+    "L": "damaged",
+    "M": "paper prompt"
+  },
+  "benchmark": "weightbench-arxiv-2611.18553",
+  "budget_scope": "team",
+  "budget_tokens": null,
+  "budget_turns": 200,
+  "budget_wall_seconds": 7200,
+  "code_commit": "8b6c71790a189a5f3482e10f3c270d0d74dd2723",
+  "completeness": "L3",
+  "condition": "full",
+  "config": {
+    "feedback_limit": {
+      "n_forward": 0,
+      "n_probe": 0
+    },
+    "harness_variant": "stock",
+    "max_output_tokens": "harness_default",
+    "parallel_runs": 1,
+    "prompt_additions": "none",
+    "role_prompts_sha256": null,
+    "sampling_seed": "not_settable",
+    "system_prompt_sha256": "harness_default",
+    "team_messaging": "none",
+    "team_topology": "single",
+    "temperature": "not_settable",
+    "tools": [
+      "Bash"
+    ],
+    "tools_changed": "none",
+    "top_p": "not_settable"
+  },
+  "config_sha256": "0182bc88c30c02264d4fb30728dd1a11bc3a0644d570693810aaf05d23004a9e",
+  "created_at": "2026-12-30T04:17:13Z",
+  "dev_sample_sha256": null,
+  "exact_network": true,
+  "experiment": null,
+  "fake": true,
+  "files": {
+    "audit.json": {
+      "bytes": 702,
+      "sha256": "214cd6ed56552b94c7ee9832a4ca3e3d3ddbab40e9ef8d94db29e53d3dffa743"
+    },
+    "candidates.jsonl": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "ledger.jsonl": {
+      "bytes": 3277,
+      "sha256": "b7a24e197cca87d6f6d92587ae41523fe2464482f2f1155298a7012e3fad450b"
+    },
+    "result.json": {
+      "bytes": 1239,
+      "sha256": "512c2c78c80df4b8681354d1127a1083ab2a0f07ffb624ae3f04f4385f66e856"
+    },
+    "transcript.jsonl": {
+      "bytes": 1173,
+      "sha256": "630e9731f1ba97fbb031b851db5eba2def098fa0a44dbb7909a41ea0109a112f"
+    }
+  },
+  "formation": "single",
+  "harness": {
+    "adapter": "cmd",
+    "name": "dummy",
+    "version": "1.0"
+  },
+  "infra_note": null,
+  "kind": "fixed",
+  "level": null,
+  "model": "FAKE-dummy",
+  "model_weights": {
+    "license": "none",
+    "repo": "none/fake",
+    "revision": "0"
+  },
+  "n_agents": 1,
+  "numeric_stack": "numpy==2.5.4 torch==2.15.0+cpu",
+  "price_table": null,
+  "prompt_sha256": "b889b820c923d1da30ad30e77c80ecf6a43b7dcd12b433b9dd9722a97e947dee",
+  "provenance": {
+    "operator": "agent",
+    "output_terms_checked_at": null,
+    "output_terms_url": null,
+    "selection_split": "none",
+    "share_allowed": "yes",
+    "train_use": "not_allowed",
+    "tuned_on_benchmark": false
+  },
+  "provider": "local",
+  "reasoning_effort": null,
+  "redacted": false,
+  "run_id": "TR05-DEAD-001__cmd-FAKE-dummy__s0__r62",
+  "sandbox_selftest": {
+    "at": "2026-12-30T01:30:00Z",
+    "passed": true
+  },
+  "schema_version": "wbc-run/0.1",
+  "seed": 62,
+  "start_checkpoint_sha256": "6056486785463d9e05da57aa52fc976d841eab6b2fadc8951c7851841666d440",
+  "status": "done",
+  "stop_reason": "finished",
+  "subject_seed": 0,
+  "submitted_candidate_id": null,
+  "submitter": "SUBMITTER",
+  "task_id": "TR05-DEAD-001",
+  "tokens_used": {
+    "cache_read": 0,
+    "cache_write": 0,
+    "input": 20,
+    "output": 10
+  },
+  "transcript_sha256_original": null,
+  "turns_used": 2,
+  "usd": null,
+  "wall_seconds": 3.2,
+  "wrapper_commit": "2ffe15fcdea3501b62c89ab7c30df1d056257eb6"
+}

@@ -13,7 +13,9 @@ Work in this order: **Agree → Plan → Set up → Run → Check → Package �
 
 **The contract decides.** `CONTRACT.md` (submission contract v0.4, kept next to this file) has every field, name and limit. This skill adds no rule of its own. If the two differ, the contract is right: stop and report the difference.
 
-**Status.** The helper tool `python -m wbc` (pack, check, submit) is built and tested against a local hub. The shared dataset `<owner>/weightbench-inbox` does not exist yet. Until it exists, stop after step 7 (check) and hand the folder to your human.
+**First, the dry run.** Before any real run, do `python -m wbc dummy --send` once (needs only `huggingface_hub` and a Hugging Face login, no model, no compute). It opens a pull request with a ready-made dummy; the bot checks it, answers after about 3 minutes and closes it. If the answer comes, the login and the way in work. It never reaches the board.
+
+**Status.** The shared dataset is `CKL/weightbench-inbox` and it is public. Everything you send is public at once, so get your human's yes before you submit.
 
 ## 1. Hard rules
 
@@ -307,12 +309,12 @@ Go through this list yourself first, then show your human a short summary: runs,
 - [ ] nothing private is left, and I looked myself
 - [ ] sharing is allowed, or the terms are marked "unknown"
 
-Then open a pull request on the intake dataset. Never push to its main branch. *The dataset `<owner>/weightbench-inbox` does not exist yet. Until it does, stop here.*
+Then open a pull request on the intake dataset. Never push to its main branch.
 
 **One submission is one pull request.** At most 2,000 files and 500 MB, in as many commits as needed. A complete run is at most 9 files, so 21 tasks x 3 repeats fit easily (at most 568 files). Never open a second pull request for the same `submission_id`.
 
 ```bash
-python -m wbc submit submissions/<hf_user>/<submission_id> --hub hf:<owner> --author <hf_user>
+python -m wbc submit submissions/<hf_user>/<submission_id> --author <hf_user>
 ```
 
 It runs the checks again, refuses on any `FAIL`, refuses a second pull request for the same `submission_id` and more than 3 open ones, writes the check results into `submission.json`, and opens one pull request with the one folder. The title is `[wb-arxiv] <hf_user>/<submission_id>: <N> runs, <model>, <fixed | experiment:<name> | test>`; the checklist is the first comment. `--hub local:<path>` writes to a local hub for tests.
