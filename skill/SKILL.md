@@ -13,7 +13,7 @@ Work in this order: **Agree → Plan → Set up → Run → Check → Package �
 
 **The contract decides.** `CONTRACT.md` (submission contract v0.4, kept next to this file) has every field, name and limit. This skill adds no rule of its own. If the two differ, the contract is right: stop and report the difference.
 
-**First, the dry run.** Before any real run, do `python -m wbc dummy --send` once (needs only `huggingface_hub` and a Hugging Face login, no model, no compute). It opens a pull request with a ready-made dummy; the bot checks it, answers after about 3 minutes and closes it. If the answer comes, the login and the way in work. It never reaches the board.
+**First, the dry run.** Before any real run, do `python -m wbc dummy --send` once (any Python with `huggingface_hub==2.7.0`, for example a small venv of its own, and a Hugging Face login; no model, no compute). It opens a pull request with a ready-made dummy; the bot checks it, answers after about 3 minutes and closes it. If the answer comes, the login and the way in work. It never reaches the board.
 
 **Status.** The shared dataset is `CKL/weightbench-inbox` and it is public. Everything you send is public at once, so get your human's yes before you submit.
 
@@ -156,7 +156,7 @@ bash scripts/install.sh --agent
 uv pip install --python "$WB_HARNESS_VENV/bin/python" --torch-backend cpu -c constraints.txt -e '.[lm,dev,tr01]'
 export PATH="$WB_HARNESS_VENV/bin:$PATH"
 weightbench doctor
-python -m weightbench.harness.sandbox selftest      # every line must say PASS
+python -m weightbench.harness.sandbox selftest      # every line must say PASS (or "skipped" for import_transformers)
 git status --short                                  # must print nothing
 ```
 
@@ -282,6 +282,8 @@ It copies the run folders into the layout of section 1 and writes `run.json`, `c
 
 This is a cut-down example with example values; the contract lists every required field. Note: `seed` is the repeat (the benchmark's `--sample`), `subject_seed` is the benchmark's `--seed`.
 
+- **`<runs folder>`** is the `runs` folder of your WeightBench checkout; `--only <pattern>` picks some of its runs.
+- **`wrapper_commit`** with our reference harness: the commit of `weightbench-community` you ran (`git rev-parse HEAD`). A config you made yourself need not be committed: the transcript holds all of it. Leave the terms link and date `null` if you did not look them up.
 - **Unknown is `null`** for a fact about the run, and `"unknown"` or `"not_settable"` for a config setting. Never guess and never leave a field out.
 - `submission.json` holds `runs_planned` (fixed before the first run), `runs_started`, the list of every started run, and your attestation.
 - `config_sha256` and the `files` hashes: SHA-256, as the contract describes. Intake computes them again.

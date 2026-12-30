@@ -29,7 +29,7 @@ This opens a real pull request with a ready-made dummy. The bot fetches it, chec
 ```bash
 PY=$WB_HARNESS_VENV/bin/python              # the .venv in the WeightBench folder
 $PY -m wbc meta-template --config agents/configs/<your config>.json > meta.json   # fill in every <...>
-$PY -m wbc pack <runs folder> --kind fixed --submitter <your HF name> --slug <short-name> --out out --meta meta.json --bench <WeightBench folder>
+$PY -m wbc pack <runs folder> --kind fixed --submitter <your HF name> --slug <short-name> --out out --meta meta.json --bench <WeightBench folder>   # <runs folder>: <WeightBench folder>/runs
 $PY -m wbc check  out/submissions/<your HF name>/<id> --bench <WeightBench folder>
 $PY -m wbc submit out/submissions/<your HF name>/<id> --author <your HF name> --bench <WeightBench folder>
 ```
