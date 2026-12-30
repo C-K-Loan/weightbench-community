@@ -53,9 +53,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SEAL: ${{ secrets.SEAL }}
         run: |
-          gh release download networks --repo "$GITHUB_REPOSITORY" --pattern networks.enc --dir "$RUNNER_TEMP"
+          gh release download networks --repo "$GITHUB_REPOSITORY" --pattern networks-2.enc --dir "$RUNNER_TEMP"
           mkdir bench/artifacts
-          openssl enc -d -aes-256-cbc -pbkdf2 -pass env:SEAL -in "$RUNNER_TEMP/networks.enc" | tar -xz -C bench/artifacts --no-same-owner
+          openssl enc -d -aes-256-cbc -pbkdf2 -pass env:SEAL -in "$RUNNER_TEMP/networks-2.enc" | tar -xz -C bench/artifacts --no-same-owner
       - name: every start network must match the list in this repo
         run: python3 -m pipeline.networks check bench/artifacts
       - name: get the fetched submission
