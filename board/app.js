@@ -254,7 +254,7 @@
   function renderChanges() {
     const d = state.data;
     const list = d && Array.isArray(d.changes) ? d.changes.filter(function (c) { return c && typeof c === "object"; }) : [];
-    const items = list.slice().sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }).slice(0, MAX_CHANGES);
+    const items = list.slice().reverse().sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }).slice(0, MAX_CHANGES);
     const ul = $("changes");
     if (!items.length) { ul.replaceChildren(el("li", "note", "No changes yet.")); return; }
     ul.replaceChildren(...items.map(function (c) {
