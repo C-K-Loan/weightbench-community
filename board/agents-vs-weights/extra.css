@@ -34,5 +34,8 @@ main{max-width:1500px}
 .grid21 td{text-align:center}
 .card.list>.head{padding:10px 18px 4px}
 .big21 td:first-child .what{display:block;font:400 13px/1.35 var(--sans);color:var(--text2);white-space:normal;max-width:360px;margin:2px 0 0 17px}.what1{font-size:17px;margin:6px 0 4px}
+.duel>.say{font-size:22px;margin:8px 0 12px}.duel .two21{margin-bottom:20px}.duel .card h3{margin-top:0}
+.dr{display:grid;grid-template-columns:1.1fr repeat(4,1fr);gap:4px 16px;align-items:center;border-top:1.5px solid var(--line);padding:7px 0}.dr.top{border:0;padding-top:0;font:600 13px var(--mono)}.dr .mark{min-width:0}.dr .num{display:block;font:12.5px var(--mono);margin-top:4px}.dr .who1{display:none}.duelt .note1{max-width:none}
+@media(max-width:760px){.dr{grid-template-columns:1fr 1fr}.dr>b{grid-column:1/-1}.dr.top{display:none}.dr .who1{display:block;font:11.5px var(--mono);color:var(--text2);margin-bottom:4px}}
 
 @media(max-width:640px){.tabs{flex-wrap:wrap;border-radius:18px;font-size:11.5px;letter-spacing:0}.tabs a{white-space:nowrap}}
