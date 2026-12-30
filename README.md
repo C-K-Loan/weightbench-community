@@ -1,6 +1,8 @@
 # WeightBench Community Runs (unofficial)
 
-Run [WeightBench](https://github.com/Aayush-Marasini/WeightBench) (arXiv 2611.18553) with any AI agent, send in the runs, and get them checked, scored again and shown on a shared board. Not an official part of WeightBench.
+Run [WeightBench](https://github.com/Aayush-Marasini/WeightBench) (arXiv 2611.18553) with any AI agent, send in the runs, and get them checked, scored again and shown on a shared board. 
+
+> **Unofficial, and not endorsed by the WeightBench authors.** All tasks, networks, the sandbox and the scoring are theirs: [Aayush-Marasini/WeightBench](https://github.com/Aayush-Marasini/WeightBench), MIT licence, paper [arXiv 2611.18553](https://arxiv.org/abs/2611.18553). We download it unchanged at commit `8b6c71790a189a5f3482e10f3c270d0d74dd2723`. This repo only adds the way to send in, check and show runs. If you use a result from here, cite their paper.
 
 **[Board](https://huggingface.co/spaces/CKL/weightbench-board)** · **[Submissions](https://huggingface.co/datasets/CKL/weightbench-inbox/discussions)** · **[Accepted runs](https://huggingface.co/datasets/CKL/weightbench-runs)** · **[Checks](https://github.com/C-K-Loan/weightbench-community/actions/workflows/verify.yml)**
 
