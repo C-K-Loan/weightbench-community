@@ -210,6 +210,7 @@ def test_watch_passes_the_author_and_retries_a_failed_start_three_times(tmp_path
     assert watch.argv_for(["a={author}", "{num}"], 7, "ab" * 20, "x{num}") == ["a=x{num}", "7"]
 
     class Hub:
+        def comment(self, *a): pass
         def list_prs(self, repo):
             return [{"num": 1, "sha": "ab" * 20, "author": "u", "status": "open"}]
     state = {"started": {}, "over_limit": []}

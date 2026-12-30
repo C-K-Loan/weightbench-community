@@ -104,6 +104,10 @@ def _fails(findings, id_=None):
     return [f for f in findings if f.status == C.FAIL and (id_ is None or f.id == id_)]
 
 
+def _flags(findings, id_=None):
+    return [f for f in findings if f.status == C.FLAG and (id_ is None or f.id == id_)]
+
+
 # ---------------------------------------------------------------- the good package
 
 def test_good_package_has_no_failure(good):
@@ -311,7 +315,7 @@ def test_run_fixed_values_numeric_stack(broken):
     obj = _json(p)
     obj["numeric_stack"] = "numpy==1.0 torch==1.0"
     _save(p, obj)
-    assert _fails(_findings(broken, ["c_run_fixed_values"]), "run.numeric_stack")
+    assert _flags(_findings(broken, ["c_run_fixed_values"]), "run.numeric_stack")
 
 
 def test_run_fixed_values_exact_network(broken):

@@ -91,7 +91,9 @@ def approve(hub, pr: int, by: str, *, own_runs: bool, tmp_dir: Path, now: str | 
     files = {f"{rel_root}/{rel}": sub / rel for rel in _tree_hashes(sub)}
     tmp_dir.mkdir(parents=True, exist_ok=True)
     index = tmp_dir / "index.jsonl"  # the table of the dataset: one row per run
-    index.write_bytes((hub.read("runs", "index.jsonl") or b"") + b"".join(
+    rows = [line for line in (hub.read("runs", "index.jsonl") or b"").splitlines() if line.strip()]
+    rows = [line for line in rows if not json.loads(line)["path"].startswith(rel_root + "/")]  # a second try replaces its own rows
+    index.write_bytes(b"".join(line + b"\n" for line in rows) + b"".join(
         json.dumps(index_row(run, rep, sub, rel_root, now), sort_keys=True).encode() + b"\n" for run in rep["runs"]))
     hub.commit("runs", {**files, "index.jsonl": index}, f"approve {entry_id} (pull request {pr})")
     entry["status"] = "approved"
@@ -110,16 +112,17 @@ def reject(hub, pr: int, by: str, reason: str, *, tmp_dir: Path, now: str | None
     reason = clean_text(reason, 200).strip()
     if not reason:
         raise Refused("a rejection needs a reason")
-    meta = _meta(hub, pr)
-    if meta["status"] != "open":
-        raise Refused(f"pull request {pr} is {meta['status']}")
+    is_open = any(p["num"] == pr and p["status"] == "open" for p in hub.list_prs(common.INBOX))
     board = common.read_board(hub)
     gone = [e["id"] for e in board["entries"] if e["pr"] == pr and e["status"] == "pending"]
+    if not is_open and not gone:
+        raise Refused(f"pull request {pr} is not open and has no pending entry")
     board["entries"] = [e for e in board["entries"] if not (e["pr"] == pr and e["status"] == "pending")]
     common.add_change(board, f"rejected pull request {pr} by {by}: {reason}")
     common.write_board(hub, board, f"rejected: pull request {pr}", tmp_dir / "board")
-    hub.comment(common.INBOX, pr, f"rejected by {by}: {reason}")
-    hub.close_pr(common.INBOX, pr, reason)
+    if is_open:
+        hub.comment(common.INBOX, pr, f"rejected by {by}: {reason}")
+        hub.close_pr(common.INBOX, pr, reason)
     return {"action": "rejected", "pr": pr, "removed": gone}
 
 
@@ -136,7 +139,7 @@ def main(argv: list[str] | None = None) -> int:
         return common.EXIT_REFUSED
     try:
         hub = common.make_hub(a.hub)
-        with tempfile.TemporaryDirectory(prefix="wbc-approve-") as tmp:
+        with common.board_lock(), tempfile.TemporaryDirectory(prefix="wbc-approve-") as tmp:
             if a.reject is not None:
                 result = reject(hub, a.pr, a.by, a.reject, tmp_dir=Path(tmp))
             else:

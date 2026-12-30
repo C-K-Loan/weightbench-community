@@ -13,7 +13,9 @@ from pathlib import Path
 # (kind, regex, replacement or None). None means: report, do not rewrite.
 HOME_ANY = re.compile(r"/(home|Users)/(?!<redacted>)[A-Za-z0-9._-]+")  # what redaction removes from a transcript: also .../x/home/y
 HOME_RE = re.compile(r"(?:(?<![A-Za-z0-9_.-])|(?<=\\[nrt]))/(home|Users)/(?!<redacted>)[A-Za-z0-9._-]+")  # what is refused in evidence that cannot be changed: a real home folder
-EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
+# searched from the @ outwards, in a bounded window: a pattern that starts with "any number of letters" takes minutes on one long line
+EMAIL_AT = re.compile(r"(?<=[A-Za-z0-9._%+-])@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,8}\.[A-Za-z]{2,24}")
+EMAIL_LEFT = re.compile(r"[A-Za-z0-9._%+-]+\Z")
 EMAIL_ALLOW = ("noreply@anthropic.com", "@example.com", "@example.org", "@example.net")
 IP_RE = re.compile(r"(?<![\d.])(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|"
                    r"172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})(?![\d.])")
@@ -54,10 +56,26 @@ def _ip_is_private(text: str) -> bool:
         return False
 
 
+def emails(text: str) -> list[tuple[int, int]]:
+    """(start, end) of every address that is not on the allow list."""
+    out, last = [], 0
+    for m in EMAIL_AT.finditer(text):
+        window = max(last, m.start() - 64)
+        start = window + EMAIL_LEFT.search(text[window:m.start()]).start() if window < m.start() else m.start()
+        if not text[start:m.end()].endswith(EMAIL_ALLOW):
+            out.append((start, m.end()))
+        last = m.end()
+    return out
+
+
 def redact_text(text: str) -> str:
     """Replace private home paths, emails and keys in text. Output stays valid for JSON lines."""
     text = HOME_ANY.sub(lambda m: f"/{m.group(1)}/<redacted>", text)
-    text = EMAIL_RE.sub(lambda m: m.group(0) if m.group(0).endswith(EMAIL_ALLOW) else "<redacted-email>", text)
+    parts, last = [], 0
+    for start, end in emails(text):
+        parts += [text[last:start], "<redacted-email>"]
+        last = end
+    text = "".join(parts) + text[last:]
     text = IP_RE.sub("<redacted-ip>", text)
     for kind, rx in KEY_RES:
         text = rx.sub(f"<redacted-{kind.replace(' ', '-')}>", text)
@@ -69,10 +87,8 @@ def scan_text(text: str) -> list[str]:
     found: list[str] = []
     if HOME_RE.search(text):
         found.append("home path")
-    for m in EMAIL_RE.finditer(text):
-        if not m.group(0).endswith(EMAIL_ALLOW):
-            found.append("email")
-            break
+    if emails(text):
+        found.append("email")
     for m in IP_RE.finditer(text):
         if _ip_is_private(m.group(1)):
             found.append("private IP")

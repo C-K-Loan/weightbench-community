@@ -23,6 +23,7 @@ from pathlib import Path
 from pipeline import common
 
 MAX_OPEN_PER_AUTHOR = 3
+MAX_CHECKS_PER_DAY = 12  # per author
 
 
 def load_state(path: Path) -> dict:
@@ -46,7 +47,7 @@ def argv_for(template: list[str], num: int, sha: str, author: str = "") -> list[
     return [re.sub(r"\{(num|sha|author)\}", lambda m: put[m[1]], tok) for tok in template]
 
 
-def cycle(hub, state: dict, template: list[str], timeout: int = 120) -> list[dict]:
+def cycle(hub, state: dict, template: list[str], timeout: int = 120, save=lambda: None) -> list[dict]:
     """One pass over the open pull requests. Mutates state. Returns what was done (for logs and tests)."""
     actions: list[dict] = []
     opened = sorted((p for p in hub.list_prs(common.INBOX) if p["status"] == "open"), key=lambda p: p["num"])
@@ -57,12 +58,18 @@ def cycle(hub, state: dict, template: list[str], timeout: int = 120) -> list[dic
         if seen_per_author[author] > MAX_OPEN_PER_AUTHOR:
             if str(num) not in state["over_limit"]:
                 state["over_limit"].append(str(num))
+                save()
                 hub.comment(common.INBOX, num, f"not checked: more than {MAX_OPEN_PER_AUTHOR} open pull requests "
                                                "from this author; close one first")
             actions.append({"action": "over_limit", "num": num})
             continue
         if state["started"].get(str(num)) == sha:
             continue
+        day = [t for t in state.setdefault("checks", {}).get(author, []) if t > time.time() - 86400]
+        if len(day) >= MAX_CHECKS_PER_DAY:
+            actions.append({"action": "waits", "num": num, "why": "checks per day used up"})
+            continue
+        state["checks"][author] = day + [time.time()]
         argv = argv_for(template, num, sha, author)
         try:
             rc = subprocess.run(argv, shell=False, timeout=timeout, check=False).returncode
@@ -73,8 +80,11 @@ def cycle(hub, state: dict, template: list[str], timeout: int = 120) -> list[dic
         if rc == 0 or tries >= 3:                             # once per (num, sha); a failed start gets 3 tries
             state["started"][str(num)] = sha
             state["failed"].pop(key, None)
+            if rc != 0:
+                hub.comment(common.INBOX, num, "The check could not run, and this is not your fault. The maintainers have to look at it; pushing a new commit starts it again.")
         else:
             state["failed"][key] = tries
+        save()
         actions.append({"action": "started", "num": num, "sha": sha, "rc": rc})
     return actions
 
@@ -98,7 +108,12 @@ def main(argv: list[str] | None = None) -> int:
     n = 0
     while True:
         state = load_state(state_path)
-        actions = cycle(hub, state, template, a.timeout)
+        try:
+            actions = cycle(hub, state, template, a.timeout, lambda: save_state(state_path, state))
+        except Exception as e:  # the hub is away for a moment: the watcher stays up and tries again
+            if a.once:
+                raise
+            actions = [{"action": "error", "why": f"{type(e).__name__}: {str(e)[:200]}"}]
         save_state(state_path, state)
         for act in actions:
             print(json.dumps(act, sort_keys=True), flush=True)

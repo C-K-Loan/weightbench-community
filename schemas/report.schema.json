@@ -12,7 +12,7 @@
     "benchmark_commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
     "pr": {"type": "integer"},
     "sha": {"type": "string", "pattern": "^[0-9a-f]{40,64}$"},
-    "author": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$"},
+    "author": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$"},
     "submission_id": {"type": "string", "pattern": "^[0-9]{8}-[a-z0-9-]{3,40}$"},
     "kind": {"type": "string", "enum": ["fixed", "experiment", "test"]},
     "fake": {"type": "boolean"},
@@ -24,7 +24,7 @@
       "required": ["model", "harness", "harness_version", "reasoning_effort"],
       "properties": {
         "model": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]{0,79}$"},
-        "harness": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,39}$"},
+        "harness": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$"},
         "harness_version": {"type": "string", "pattern": "^[0-9A-Za-z][0-9A-Za-z._+-]{0,39}$"},
         "reasoning_effort": {"type": ["string", "null"], "pattern": "^[a-z0-9][a-z0-9_-]{0,19}$"}
       }

@@ -5,8 +5,11 @@ Nothing here executes contributor data. Contributor strings that reach a report 
 """
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import hashlib
 import json
+import os
 import re
 import sys
 import time
@@ -28,7 +31,7 @@ EXIT_INCOMPLETE = 3
 
 _SAFE_TEXT = re.compile(r"[^ -~]")
 _RUN_ID = re.compile(r"^[A-Za-z0-9._:+-]{1,160}$")
-_HF_USER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,38}$")
+_HF_USER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")
 _SUB_ID = re.compile(r"^[0-9]{8}-[a-z0-9-]{3,40}$")
 
 
@@ -78,7 +81,7 @@ def read_json_file(path: Path, limit: int = MAX_JSON_BYTES) -> object:
         raise Refused(f"file too large: {path.name}")
     try:
         return json.loads(path.read_text(encoding="utf-8"))
-    except (ValueError, UnicodeDecodeError) as e:
+    except (ValueError, UnicodeDecodeError, RecursionError) as e:
         raise Refused(f"not valid JSON: {path.name}: {type(e).__name__}") from e
 
 
@@ -160,6 +163,16 @@ PUBLIC_BOARD_REPO = "board"     # board:data/board.json, what the page reads
 INBOX = "inbox"
 
 
+@contextlib.contextmanager
+def board_lock():
+    """One writer of the board at a time on this machine: reading, changing and writing it belong together."""
+    path = Path(os.environ.get("WBC_BOARD_LOCK") or Path.home() / ".cache" / "wbc-board.lock")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        yield
+
+
 def read_board(hub) -> dict:
     """The board as stored in results:board.json, validated. A missing file is an empty board."""
     raw = hub.read(BOARD_REPO, "board.json")
@@ -190,4 +203,5 @@ def write_board(hub, board: dict, message: str, tmp_dir: Path) -> None:
 def add_change(board: dict, text: str) -> None:
     board["changes"].append({"date": utc_now()[:10], "text": clean_text(text, 200)})
     board["updated"] = utc_now()
-    board["test_data"] = any(e["fake"] or e["kind"] == "test" for e in board["entries"])
+    board["changes"] = board["changes"][-500:]
+    board["test_data"] = any(e["fake"] for e in board["entries"])  # only a local rehearsal has any

@@ -25,7 +25,7 @@ if str(REPO) not in sys.path:
 from pipeline import common, fetch, rescore  # noqa: E402
 from pipeline.common import Refused, clean_text  # noqa: E402
 
-TOL = 1e-6
+TOL = 1e-4  # other processors round a little differently; the board always shows our own value
 LEVELS = ("L0", "L1", "L2", "L3")
 
 
@@ -46,9 +46,9 @@ def summarize(runs: list[dict]) -> dict:
     per_task: dict[str, list[float]] = {}
     runs_per_task: dict[str, int] = {}
     for r in runs:
-        runs_per_task[r["task"]] = runs_per_task.get(r["task"], 0) + 1
         if not r["infra"]:
             per_task.setdefault(r["task"], []).append(float(r["counted"]))
+            runs_per_task[r["task"]] = runs_per_task.get(r["task"], 0) + 1
     means = [_mean(v) for v in per_task.values()]
     mean = lo = hi = None
     if means:
@@ -194,7 +194,7 @@ def verify_submission(args: argparse.Namespace) -> dict:
     fake = False
     levels: list[str] = []
     from wbc import dummy
-    dry_run = bool(present) and all(dummy.is_dummy({p.name: common.sha256_file(p) for p in (sub_dir / "runs" / r).iterdir() if p.is_file()}) for r in present)
+    dry_run = bool(present) and all(dummy.is_dummy(_run_files(runs_dir / r)[0]) for r in present)
     args.allow_fake = args.allow_fake or dry_run  # the ready-made dry run may pass; prepublish never puts it on the board
     contract = _contract_findings(sub_dir, args.allow_fake, bench_root)
     if any(c["status"] == "fail" and c["id"] in UNSAFE for c in contract):
@@ -236,11 +236,23 @@ def verify_submission(args: argparse.Namespace) -> dict:
     if any(r["quarantined"] for r in runs):
         _add(checks, "flagged_runs", "flag", f"{sum(r['quarantined'] for r in runs)} runs quarantined (count 0)")
     if any(r["infra"] for r in runs):
-        _add(checks, "infra_runs", "flag", f"{sum(r['infra'] for r in runs)} infra failures, not counted")
+        _add(checks, "infra_runs", "flag", f"{sum(r['infra'] for r in runs)} runs in which the agent never started, not counted")
     checks += contract
     system = next(iter(systems)) if len(systems) == 1 else None
     return build_report(args, commit, checks, runs, system, kind, incomplete=incomplete,
                         user=user, sub_id=sub_id, levels=levels, fake=fake)
+
+
+def never_worked(run_dir: Path, result: dict | None) -> bool:
+    """No model output and no command in the evidence: the run never got going. A run that worked and then broke is counted as it is."""
+    if result is None:
+        return not (run_dir / "transcript.jsonl").exists() and not (run_dir / "submission").exists()
+    usage = result.get("usage") if isinstance(result.get("usage"), dict) else {}
+    inner = usage.get("usage") if isinstance(usage.get("usage"), dict) else {}
+    log = run_dir / "transcript.jsonl"
+    if inner.get("output_tokens") or not log.is_file() or log.stat().st_size > common.MAX_FILE_BYTES:
+        return False
+    return b"tool_use" not in log.read_bytes() and not result.get("s_wb")
 
 
 def _run_one(run_dir: Path, name: str, bench, weightbench_verify, art_root: Path, work: Path):
@@ -261,12 +273,14 @@ def _run_one(run_dir: Path, name: str, bench, weightbench_verify, art_root: Path
     fake = model.startswith("FAKE-")
     files, file_problems = _run_files(run_dir)
     problems += file_problems
-    infra = meta.get("status") == "infra_failure"
     try:
         result = common.read_json_file(run_dir / "result.json") if (run_dir / "result.json").exists() else None
     except Refused as e:
         result = None
         problems.append(str(e))
+    result = result if isinstance(result, dict) else None
+    # "broke from outside" is the contributor's word: it takes a run out of the mean only if the agent never did anything
+    infra = meta.get("status") == "infra_failure" and never_worked(run_dir, result)
     if not infra and result is None:
         problems.append("result.json missing")
     if result is not None and result.get("run_id") != run_dir.name:

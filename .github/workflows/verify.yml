@@ -83,7 +83,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/out"
           bash "$PWD/pipeline/sandbox.sh" --in "$RUNNER_TEMP/in" --bench "$PWD/bench" \
             --artifacts "$PWD/bench/artifacts" --out "$RUNNER_TEMP/out" \
-            --pr "$PR" --sha "$SHA" --author "$AUTHOR"
+            --pr "$PR" --sha "$SHA" --author "$AUTHOR" || echo "the sandbox stopped with code $?"
+      - name: outside the sandbox, one small and valid report, or a plain "it did not finish"
+        run: python3 -m pipeline.last_check "$RUNNER_TEMP/out/report.json" --pr "$PR" --sha "$SHA" --author "$AUTHOR"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: report

@@ -92,4 +92,4 @@ def test_summary_matches_contract_definition():
     ]
     s = verify.summarize(runs)
     assert s["mean"] == pytest.approx((0.75 + 0.25) / 2)   # infra excluded from the per-task means
-    assert s["flagged"] == 1 and s["infra"] == 1 and s["repeats_min"] == 2
+    assert s["flagged"] == 1 and s["infra"] == 1 and s["repeats_min"] == 1

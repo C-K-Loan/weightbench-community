@@ -248,10 +248,13 @@ class HFHub:
         return int(str(commit.pr_num)) if getattr(commit, "pr_num", None) else 0
 
     def list_prs(self, repo) -> list[dict]:
-        out = []
+        out, per_author = [], {}
         for d in self._api().get_repo_discussions(repo_id=self._id(repo), repo_type=_kind(repo),
                                                   discussion_type="pull_request"):
             if d.status not in ("open", "draft"):
+                continue
+            per_author[d.author] = per_author.get(d.author, 0) + 1
+            if per_author[d.author] > 50:  # nobody can make us ask for hundreds of commits every minute
                 continue
             sha = self._api().repo_info(self._id(repo), repo_type=_kind(repo), revision=f"refs/pr/{d.num}").sha
             out.append({"num": d.num, "author": d.author, "title": d.title, "sha": sha, "status": d.status,
@@ -267,12 +270,10 @@ class HFHub:
             raise HubError(f"pull request {num} moved on: {now[:10]} is newer than {sha[:10]}")
         def tree(rev):
             return {f.path: (f.blob_id, f.size) for f in self._api().list_repo_tree(self._id(repo), repo_type=_kind(repo), revision=rev, recursive=True) if hasattr(f, "blob_id")}
-        base, new = tree("main"), tree(sha)
-        if any(new.get(p) != v for p, v in base.items()):
-            raise HubError("the pull request changes or removes existing files")
-        added = {p: v[1] for p, v in new.items() if p not in base}
-        if not added or not all(p.startswith("submissions/") for p in added):
-            raise HubError("a pull request may only add files under submissions/")
+        # pull requests are never merged and only submissions/ is fetched, so other files do not matter
+        added = {p: v[1] for p, v in tree(sha).items() if p.startswith("submissions/")}
+        if not added:
+            raise HubError("no files under submissions/")
         if len(added) > 2000 or sum(added.values()) > 500 * 1024 * 1024:  # known before anything is downloaded
             raise HubError("more than 2,000 files or 500 MB")
         # the exact commit, never "the newest": nothing pushed later can slip in

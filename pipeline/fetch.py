@@ -17,6 +17,7 @@ from pathlib import Path
 
 from pipeline import common
 from pipeline.common import Incomplete, Refused
+from wbc.hub import HubError
 
 
 def _walk(root: Path) -> tuple[int, int]:
@@ -72,7 +73,7 @@ def fetch(hub, pr: int, sha: str, out: Path) -> dict:
 def _fetch_into(hub, pr: int, sha: str, out: Path) -> dict:
     try:
         hub.download_pr("inbox", pr, sha, out)          # HubError, sha mismatch, missing pull request
-    except Exception as e:
+    except HubError as e:  # the submission is at fault; a network error is not, it stops the job and is tried again
         raise Refused(f"download refused: {common.clean_text(e, 200)}") from e
     n_files, total = _walk(out)
     sub = _submission_dir(out)

@@ -208,7 +208,7 @@ The **system** is what a board row ranks: model + reasoning effort + harness nam
 | A file that is not allowed, pickle or object arrays, over the size limits of section 1 | **rejected** |
 | A run of BenchFlow's WeightBench, or any other benchmark | **rejected**, with a pointer to that benchmark's own channel |
 | Flagged run (`quarantined: true`) | kept, counts 0 until someone who did not run it reviews it |
-| `infra_failure` | kept, not counted, shown as a count per system |
+| `infra_failure` | kept and not counted, but only when the evidence shows no model output and no command. A run that worked and then broke is scored and counted as it is |
 `test` runs are stored and viewable, never ranked and never used in a claim.
 
 ## 8. Local checks that must pass before a pull request

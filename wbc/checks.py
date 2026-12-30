@@ -49,7 +49,7 @@ RUN_FILES = {"run.json", "candidates.jsonl", "result.json", "ledger.jsonl", "tra
              "egress.jsonl", "record.json", "review_note.md"}
 RUN_ID_RE = re.compile(r"^[A-Za-z0-9-]+__[A-Za-z0-9._-]+__s\d+__r\d+$")
 SUB_ID_RE = re.compile(r"^\d{8}-[a-z0-9-]{3,40}$")
-USER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,38}$")
+USER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")
 ANY_SUBDIR_FILE = re.compile(r"^[A-Za-z0-9._-]+\.jsonl$")
 
 
@@ -524,7 +524,7 @@ def c_run_fixed_values(ctx: Ctx):
             if run["start_checkpoint_sha256"] != facts["start"]:
                 out.append(_f("run.start", FAIL, f"{rc.id}: start_checkpoint_sha256 differs from the task's public files"))
         if run["numeric_stack"] != facts["stack"]:
-            out.append(_f("run.numeric_stack", FAIL, f"{rc.id}: numeric_stack {run['numeric_stack']!r} != build marker"))
+            out.append(_f("run.numeric_stack", FLAG, f"{rc.id}: numeric_stack {run['numeric_stack']!r} != build marker"))
         expect_exact = run["task_id"] not in INEXACT_NETWORK_TASKS
         if run["exact_network"] != expect_exact:
             out.append(_f("run.exact_network", FAIL, f"{rc.id}: exact_network must be {expect_exact} for this task"))

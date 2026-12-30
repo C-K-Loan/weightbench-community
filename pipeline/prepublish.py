@@ -18,6 +18,7 @@ from pathlib import Path
 from pipeline import common
 from wbc import dummy
 from pipeline.common import Refused, clean_text
+from wbc.hub import LocalHub
 
 
 def open_pr_at(hub, pr: int, sha: str, author: str) -> None:
@@ -59,7 +60,7 @@ def comment_text(rep: dict) -> str:
     for c in rep["checks"]:
         if c["status"] in ("fail", "flag"):
             lines.append(f"- {c['status']} {c['id']}: {c['note']}")
-    return "\n".join(clean_text(line, 400) for line in lines)[:4000]
+    return "\n".join(clean_text(line, 400).replace("@", "(at)") for line in lines)[:4000]
 
 
 def prepublish(hub, report_path: Path, tmp_dir: Path, now: str | None = None) -> dict:
@@ -74,13 +75,27 @@ def prepublish(hub, report_path: Path, tmp_dir: Path, now: str | None = None) ->
         hub.comment(common.INBOX, rep["pr"], DRY_RUN.format(user=rep["author"], n=n))
         hub.close_pr(common.INBOX, rep["pr"], "dry run finished, not a real entry")
         return {"action": "dry_run", "pr": rep["pr"]}
+    if rep["fake"] and not isinstance(hub, LocalHub):
+        raise Refused("test data never goes on a real board")
     if rep["verdict"] in ("reject", "incomplete"):
+        with common.board_lock():  # a gray entry of an earlier commit no longer stands for anything
+            board = common.read_board(hub)
+            keep = [e for e in board["entries"] if not (e["pr"] == rep["pr"] and e["status"] == "pending")]
+            if len(keep) < len(board["entries"]):
+                board["entries"] = keep
+                common.add_change(board, f"pull request {rep['pr']}: pending entry removed, the new version did not pass")
+                common.write_board(hub, board, f"pending entry of pull request {rep['pr']} removed", tmp_dir)
         hub.comment(common.INBOX, rep["pr"], comment_text(rep))
         return {"action": "comment", "verdict": rep["verdict"], "pr": rep["pr"]}
     if rep["verdict"] != "pass":
         raise Refused("unknown verdict")
     if not rep["runs"]:
         raise Refused("a pass without runs is not published")
+    with common.board_lock():
+        return _add_pending(hub, rep, report_path, tmp_dir, now)
+
+
+def _add_pending(hub, rep: dict, report_path: Path, tmp_dir: Path, now: str) -> dict:
     board = common.read_board(hub)
     entry_id = f"{rep['author']}/{rep['submission_id']}"
     old = [e for e in board["entries"] if e["id"] == entry_id]

@@ -1,11 +1,12 @@
 """One submission through GitHub, started by watch.py on the maintainer's machine.
 
     HF_TOKEN=... python -m pipeline.gh_run --hub hf:OWNER --pr N --sha S --author U --repo OWNER/NAME --work DIR
-fetch here (the token stays here) -> hand the files to GitHub as a private release file -> the verify job checks them, with no
-secret -> take back only its report -> gray entry. The release file is removed at the end.
+fetch here (the token stays here) -> hand the files to GitHub as a release file -> the verify job checks them, without any
+login -> take back only its report -> gray entry. The release file is removed at the end.
 """
 import argparse
 import json
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -28,14 +29,17 @@ def plain(info: tarfile.TarInfo) -> tarfile.TarInfo:
     return info
 
 
-def crypt(src: Path, dst: Path, key: Path, *flag) -> Path:
-    subprocess.run(["openssl", "enc", *flag, "-aes-256-cbc", "-pbkdf2", "-pass", f"file:{key}", "-in", str(src), "-out", str(dst)], check=True)
-    return dst
-
-
-def run(hub, pr: int, sha: str, author: str, repo: str, work: Path, wait: int = 1800, step: int = 10, seal: Path | None = None) -> dict:
+def run(hub, pr: int, sha: str, author: str, repo: str, work: Path, wait: int = 1800, step: int = 10) -> dict:
     work = work / f"pr-{pr}-{sha[:12]}-{int(time.time())}"
     work.mkdir(parents=True, exist_ok=False)
+    try:
+        return _run(hub, pr, sha, author, repo, work, wait, step)
+    finally:  # only the report stays; half a gigabyte per try would fill the disk
+        shutil.rmtree(work / "in", ignore_errors=True)
+        (work / "submission.tar.gz").unlink(missing_ok=True)
+
+
+def _run(hub, pr: int, sha: str, author: str, repo: str, work: Path, wait: int, step: int) -> dict:
     try:
         fetch.fetch(hub, pr, sha, work / "in")
     except fetch.Incomplete as e:
@@ -45,17 +49,13 @@ def run(hub, pr: int, sha: str, author: str, repo: str, work: Path, wait: int = 
         return {"status": "refused", "note": str(e)}
     pack = work / "submission.tar.gz"
     with tarfile.open(pack, "w:gz") as t:
-        t.add(work / "in", arcname="in" if seal else ".", filter=plain)
-        if seal:
-            (work / "author").write_text(author)
-            t.add(work / "author", arcname="author", filter=plain)
-    if seal:  # a public repo: nothing readable goes there (ci-public/)
-        pack = crypt(pack, work / "submission.enc", seal)
+        t.add(work / "in", arcname=".", filter=plain)
     tag, title, wf = f"intake-{pr}-{sha[:12]}", f"verify pr {pr} {sha}", ("--repo", repo)
     before = {r["databaseId"] for r in json.loads(gh("run", "list", *wf, "--workflow", "verify.yml", "--limit", "50", "--json", "databaseId"))}
+    subprocess.run(["gh", "release", "delete", tag, *wf, "--yes", "--cleanup-tag"], capture_output=True)  # left over from a try that was cut off
     gh("release", "create", tag, str(pack), *wf, "--prerelease", "--title", tag, "--notes", "one submission on its way to the check; removed afterwards")
     try:
-        gh("workflow", "run", "verify.yml", *wf, "-f", f"pr={pr}", "-f", f"sha={sha}", *([] if seal else ["-f", f"author={author}"]))
+        gh("workflow", "run", "verify.yml", *wf, "-f", f"pr={pr}", "-f", f"sha={sha}", "-f", f"author={author}")
         end, job = time.time() + wait, None
         while time.time() < end:
             rows = json.loads(gh("run", "list", *wf, "--workflow", "verify.yml", "--limit", "20", "--json", "databaseId,displayTitle,status,conclusion,url"))
@@ -68,21 +68,21 @@ def run(hub, pr: int, sha: str, author: str, repo: str, work: Path, wait: int = 
         gh("run", "download", str(job["databaseId"]), *wf, "--name", "report", "--dir", str(work / "out"))
     finally:
         gh("release", "delete", tag, *wf, "--yes", "--cleanup-tag")
-    if seal:
-        crypt(work / "out" / "report.enc", work / "out" / "report.json", seal, "-d")
     rep = common.read_json_file(work / "out" / "report.json", limit=2 * 1024 * 1024)
     if (rep.get("pr"), rep.get("sha"), rep.get("author")) != (pr, sha, author):
         return {"status": "refused", "note": "the report is for another submission", "job": job["url"]}
-    return {"status": "ok", "job": job["url"], **prepublish.prepublish(hub, work / "out" / "report.json", work / "board")}
+    try:
+        return {"status": "ok", "job": job["url"], **prepublish.prepublish(hub, work / "out" / "report.json", work / "board")}
+    except common.Refused as e:  # for example a newer commit came in during the check: the watcher starts that one next
+        return {"status": "refused", "note": str(e), "job": job["url"]}
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--hub", required=True); ap.add_argument("--pr", type=int, required=True); ap.add_argument("--sha", required=True)
     ap.add_argument("--author", required=True); ap.add_argument("--repo", required=True); ap.add_argument("--work", type=Path, required=True)
-    ap.add_argument("--seal", type=Path, help="key file: the GitHub repo is public, send everything encrypted")
     a = ap.parse_args()
-    out = run(common.make_hub(a.hub), a.pr, a.sha, a.author, a.repo, a.work, seal=a.seal)
+    out = run(common.make_hub(a.hub), a.pr, a.sha, a.author, a.repo, a.work)
     print(json.dumps(out, sort_keys=True))
     return 0 if out["status"] in ("ok", "refused", "incomplete") else 1
 
