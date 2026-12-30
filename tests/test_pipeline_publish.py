@@ -218,3 +218,15 @@ def test_watch_passes_the_author_and_retries_a_failed_start_three_times(tmp_path
     assert runs == [1, 1, 1, 0, 0]
     state = {"started": {}, "over_limit": []}
     assert [len(watch.cycle(Hub(), state, ["true"])) for _ in range(2)] == [1, 0]
+
+
+def test_a_run_that_is_in_the_dataset_is_answered_and_gets_no_entry():
+    root = workdir("pub-twice")
+    hub, num, sha = _hub_with_pr(root)
+    rep = synthetic_report(pr=num, sha=sha)
+    rep["runs"][0]["log_sha256"] = "d" * 64
+    old = {"author": "somebody", "run_id": "TR05-DEAD-001__m__s0__r7", "transcript_sha256": "d" * 64, "path": "submissions/somebody/20270101-old/runs/x"}
+    (root / "i").write_text(json.dumps(old) + "\n"); hub.commit("runs", {"index.jsonl": root / "i"}, "old")
+    res = prepublish.prepublish(hub, _report_file(root, rep), root / "tmp")
+    assert res["action"] == "comment" and hub.read("results", "board.json") is None
+    assert "already in the dataset" in (hub._repo_dir("inbox") / "prs" / str(num) / "comments.jsonl").read_text()

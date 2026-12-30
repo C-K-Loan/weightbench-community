@@ -13,7 +13,7 @@ Work in this order: **Agree → Plan → Set up → Run → Check → Package �
 
 **The contract decides.** `CONTRACT.md` (submission contract v0.4, kept next to this file) has every field, name and limit. This skill adds no rule of its own. If the two differ, the contract is right: stop and report the difference.
 
-**First, the dry run.** Before any real run, do `python -m wbc dummy --send` once (any Python with `huggingface_hub==2.7.0`, for example a small venv of its own, and a Hugging Face login; no model, no compute). It opens a pull request with a ready-made dummy; the bot checks it, answers after about 3 minutes and closes it. If the answer comes, the login and the way in work. It never reaches the board.
+**First, the dry run.** Before any real run, do `python -m wbc dummy --send` once (any Python with `huggingface_hub==2.7.0`, for example a small venv of its own, and a Hugging Face login; no model, no compute; only this step needs that version). It opens a pull request with a ready-made dummy; the bot checks it, answers after about 3 minutes and closes it. If the answer comes, the login and the way in work. It never reaches the board.
 
 **Status.** The shared dataset is `CKL/weightbench-inbox` and it is public. Everything you send is public at once, so get your human's yes before you submit.
 
@@ -40,7 +40,7 @@ Ask once, in one message, and wait for the answer:
 - **Cost:** runs use their quota or money. Do one run first, read its `total_cost_usd` and time from `result.json`, then estimate the rest. Claude Haiku 5.5 took about $0.03 per task at list price and 8 minutes on average. Larger models cost more.
 - **Which login or key pays.** Never look for keys yourself.
 - **Publishing:** traces will be readable by others. Get a clear yes for the upload, separate from the yes for the runs.
-- **The provider's terms:** may these outputs be shared? If unknown, write "unknown" in the run card. Do not guess.
+- **The provider's terms:** may these outputs be shared? Look at the licence or the terms and keep the link. Without a clear yes the runs cannot be handed in (`share_allowed` must be "yes").
 
 ## 3. Plan: fixed setup, experiment or test?
 
@@ -196,7 +196,7 @@ env -i HOME="$RUNHOME" PATH="$WB_HARNESS_VENV/bin:$RUNHOME/.local/bin:/usr/bin:/
 ## 6. Check every run
 
 ```bash
-weightbench-verify runs/<run_id>     # must end with RESULT: PASS
+"$WB_HARNESS_VENV/bin/weightbench-verify" runs/<run_id>     # must end with RESULT: PASS
 ```
 
 | What you see | What it is | What to do |
@@ -297,7 +297,7 @@ S=/tmp/submit/submissions/<hf_user>/<submission_id>
 mkdir -p $S/runs && cp -r runs/<run_id> $S/runs/ && cd $S
 sed -i -E 's#/(home|Users|mnt|root)/[A-Za-z0-9_./-]*#/REDACTED#g' runs/*/transcript.jsonl
 grep -rnEi 'sk-[a-z0-9_-]{16,}|hf_[a-z0-9]{16,}|gh[pousr]_[a-z0-9]{16,}|bearer [a-z0-9._-]{16,}|[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}|/(home|Users|mnt|root)/' .
-for r in runs/*/; do weightbench-verify "$r"; done      # each must still end with RESULT: PASS
+for r in runs/*/; do "$WB_HARNESS_VENV/bin/weightbench-verify" "$r"; done      # each must still end with RESULT: PASS
 ```
 
 The `grep` must print nothing, or only things you have looked at and know are harmless. If it finds a real key, tell your human at once: that key must be replaced, not only removed. Then set `"redacted": true` and record `transcript_sha256_original`.
@@ -305,7 +305,7 @@ The `grep` must print nothing, or only things you have looked at and know are ha
 **Run the local checks** (contract section 8).
 
 ```bash
-python -m wbc check submissions/<hf_user>/<submission_id>
+python -m wbc check submissions/<hf_user>/<submission_id> --bench <WeightBench folder>
 ```
 
 It prints one line per check (`ok`, `FAIL`, `flag`, `skip`) and exits 1 on any `FAIL`. It runs the benchmark's own `weightbench-verify` on every run and, for an experiment, checks that the configs differ in exactly `field_changed` plus `follows_from`. A `flag` does not stop a submission; read it. Intake repeats every check, and its result is the one that counts.
@@ -320,7 +320,7 @@ Go through this list yourself first, then show your human a short summary: runs,
 - [ ] the kind is right: `fixed`, `experiment` or `test`
 - [ ] an experiment changes exactly one config field, names it, and has its own baseline runs
 - [ ] nothing private is left, and I looked myself
-- [ ] sharing is allowed, or the terms are marked "unknown"
+- [ ] sharing is allowed (`share_allowed` "yes"; with "unknown" the check fails)
 
 Then open a pull request on the intake dataset. Never push to its main branch.
 
