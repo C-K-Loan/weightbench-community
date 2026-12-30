@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""loop-agent 1.3, the reference harness: the model writes one bash command per turn, the loop runs it and shows the output.
+"""loop-agent 1.4, the reference harness: the model writes one bash command per turn, the loop runs it and shows the output.
 It talks to one OpenAI-style server on this machine's loopback: a local model, or agents/relay.py, which holds the key outside the sandbox.
 The model gets the benchmark's released launch prompt word for word. The only added text is prompts/system.md, which explains how to call the tool.
 Every setting is in one config file. The first log line carries the fingerprints of code, config and prompts; agents/registry.json lists the released ones.
@@ -8,7 +8,7 @@ import argparse, hashlib, http.client, json, os, re, select, signal, subprocess,
 from pathlib import Path
 from events import Log
 
-NAME, VERSION, HERE = "loop-agent", "1.3", Path(__file__).resolve().parent
+NAME, VERSION, HERE = "loop-agent", "1.4", Path(__file__).resolve().parent
 OPEN, CLOSE = re.compile(r"^[ \t]*```(?:bash|sh|shell)[ \t]*\n", re.M), re.compile(r"^[ \t]*```|```[ \t]*$", re.M)
 HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*[\\'\"]?([A-Za-z_]\w*)")
 TOO_LONG = re.compile(r"context (length|window|size)|maximum context|prompt is too long|input is too long|too many (input |prompt )?tokens", re.I)
@@ -63,9 +63,12 @@ def ask(c, a, msgs, log):
         r = urllib.request.Request(f"http://127.0.0.1:{a.port}/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"})
         wait = min(120, 2 ** (tries + 1))
         try:
-            d = json.load(urllib.request.urlopen(r, timeout=300)); u, m = d.get("usage") or {}, d["choices"][0]; m["message"].get("content"); break
+            d = json.load(urllib.request.urlopen(r, timeout=300)); u, m = d.get("usage"), d["choices"][0]; m["message"].get("content"); break
         except urllib.error.HTTPError as e:
-            text = e.read()[:2000].decode("utf-8", "replace")
+            try:
+                text = e.read()[:2000].decode("utf-8", "replace")
+            except (OSError, http.client.HTTPException):
+                text = ""
             if e.code in (400, 413) and TOO_LONG.search(text):
                 if drop(msgs, max(1, len(msgs) // 16), log, "server: too long"):
                     continue
@@ -87,7 +90,8 @@ def ask(c, a, msgs, log):
         part = lambda x: x if isinstance(x, str) else "".join(t.get("text") or "" for t in x or [] if isinstance(t, dict))
         think = "".join(part(p.get("thinking")) for p in text if isinstance(p, dict) and p.get("type") == "thinking")
         text = "".join(p.get("text") or "" for p in text if isinstance(p, dict) and p.get("type") == "text")
-    use = {"input_tokens": u.get("prompt_tokens") or 0, "output_tokens": u.get("completion_tokens") or 0}
+    text, think, u = text if isinstance(text, str) else "", think if isinstance(think, str) else "", u if isinstance(u, dict) else {}
+    use = {k: u[n] if isinstance(u.get(n), int) else 0 for k, n in (("input_tokens", "prompt_tokens"), ("output_tokens", "completion_tokens"))}
     call = {"served_model": d.get("model"), "system_fingerprint": d.get("system_fingerprint"), "seconds": round(time.time() - start, 2), "finish_reason": m.get("finish_reason"), "raw_usage": u}
     if sum(use.values()) + (c["body"].get("max_tokens") or c["body"].get("max_completion_tokens") or 0) > c["context_tokens"]:
         drop(msgs, max(1, len(msgs) // 16), log, "near the context limit")

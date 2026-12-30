@@ -98,3 +98,25 @@ def test_only_real_length_errors_drop_history():
 def test_all_configs_keep_the_limits_the_prompt_names():
     for p in (Path(__file__).parent.parent / "agents/configs").glob("*.json"):
         c = json.loads(p.read_text()); assert (c["command_seconds"], c["output_chars"]) == (120, 5000)
+
+
+def test_odd_answers_of_the_server_are_not_our_crash(tmp_path):
+    n = []
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"])); n.append(1)
+            if len(n) == 1:      # an error message that breaks off
+                self.send_response(503); self.send_header("Content-Length", "500"); self.end_headers(); self.wfile.write(b"x"); return
+            bad = {2: {"message": {"content": 7}}, 3: {"message": {"content": [{"type": "thinking", "thinking": "hm"}, None, {"type": "text", "text": "DONE"}]}}}[len(n)]
+            out = json.dumps({"choices": [bad], "usage": {2: "n/a", 3: {"prompt_tokens": "12", "completion_tokens": 1}}[len(n)]}).encode()
+            self.send_response(200); self.end_headers(); self.wfile.write(out)
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
+    (tmp_path / "p.md").write_text("task")
+    (tmp_path / "c.json").write_text(json.dumps({"model": "m", "body": {"max_tokens": 10}, "seed_field": "seed", "context_tokens": 1000, "output_chars": 5000, "command_seconds": 2, "usd_per_million": {"input": 1, "output": 1}}))
+    r = subprocess.run([sys.executable, "-B", str(Path(__file__).parent.parent / "agents/loop_agent.py"), "--config", str(tmp_path / "c.json"), "--prompt-file", str(tmp_path / "p.md"), "--port", str(srv.server_port), "--max-turns", "9"], capture_output=True, text=True, timeout=30)
+    srv.shutdown(); assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout.splitlines()[-1])["stop_reason"] == "done" and len(n) == 3

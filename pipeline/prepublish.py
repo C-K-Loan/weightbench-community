@@ -84,6 +84,17 @@ def comment_text(rep: dict) -> str:
     return "\n".join(clean_text(line, 400).replace("@", "(at)") for line in lines)[:4000]
 
 
+def drop_pending(hub, pr: int, tmp_dir: Path) -> None:
+    """a gray entry of an earlier commit no longer stands for anything"""
+    with common.board_lock():
+        board = common.read_board(hub)
+        keep = [e for e in board["entries"] if not (e["pr"] == pr and e["status"] == "pending")]
+        if len(keep) < len(board["entries"]):
+            board["entries"] = keep
+            common.add_change(board, f"pull request {pr}: pending entry removed, the new version did not pass")
+            common.write_board(hub, board, f"pending entry of pull request {pr} removed", tmp_dir)
+
+
 def prepublish(hub, report_path: Path, tmp_dir: Path, now: str | None = None) -> dict:
     now = now or common.utc_now()
     rep = common.read_json_file(report_path, limit=2 * 1024 * 1024)
@@ -97,13 +108,7 @@ def prepublish(hub, report_path: Path, tmp_dir: Path, now: str | None = None) ->
         hub.close_pr(common.INBOX, rep["pr"], "dry run finished, not a real entry")
         return {"action": "dry_run", "pr": rep["pr"]}
     if rep["verdict"] in ("reject", "incomplete"):
-        with common.board_lock():  # a gray entry of an earlier commit no longer stands for anything
-            board = common.read_board(hub)
-            keep = [e for e in board["entries"] if not (e["pr"] == rep["pr"] and e["status"] == "pending")]
-            if len(keep) < len(board["entries"]):
-                board["entries"] = keep
-                common.add_change(board, f"pull request {rep['pr']}: pending entry removed, the new version did not pass")
-                common.write_board(hub, board, f"pending entry of pull request {rep['pr']} removed", tmp_dir)
+        drop_pending(hub, rep["pr"], tmp_dir)
         hub.comment(common.INBOX, rep["pr"], comment_text(rep))
         return {"action": "comment", "verdict": rep["verdict"], "pr": rep["pr"]}
     if rep["verdict"] != "pass":
@@ -111,6 +116,7 @@ def prepublish(hub, report_path: Path, tmp_dir: Path, now: str | None = None) ->
     from pipeline.approve import already_in
     why = already_in(rep, [x for x in (hub.read("runs", "index.jsonl") or b"").splitlines() if x.strip()])
     if why:
+        drop_pending(hub, rep["pr"], tmp_dir)
         hub.comment(common.INBOX, rep["pr"], clean_text(why, 600).replace("@", "(at)"))
         return {"action": "comment", "verdict": "already in the dataset", "pr": rep["pr"]}
     if rep["fake"] and not isinstance(hub, LocalHub):
