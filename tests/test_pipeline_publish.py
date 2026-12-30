@@ -232,3 +232,13 @@ def test_a_run_that_is_in_the_dataset_is_answered_and_gets_no_entry():
     res = prepublish.prepublish(hub, _report_file(root, rep), root / "tmp")
     assert res["action"] == "comment" and json.loads(hub.read("results", "board.json"))["entries"] == []
     assert "already in the dataset" in (hub._repo_dir("inbox") / "prs" / str(num) / "comments.jsonl").read_text()
+
+
+def test_an_experiment_has_one_score_per_setting_on_the_board():
+    from pipeline import common
+    from pipeline.approve import experiment_sides
+    row = lambda task, value, score, infra=False: {"experiment": "turns", "field_changed": "budget_turns", "field_value": value, "task": task, "score": score, "infra": infra}
+    got = experiment_sides([row("A", "200", 1.0), row("A", "200", 0.0), row("B", "200", 1.0), row("A", "5", 0.0), row("B", "5", 0.5), row("B", "5", 1.0, True)])
+    assert got == {"name": "turns", "field": "budget_turns", "sides": [{"value": "200", "mean": 0.75, "runs": 3}, {"value": "5", "mean": 0.25, "runs": 2}]}
+    assert experiment_sides([{"infra": False, "task": "A", "score": 1.0}]) is None
+    assert common.board_limits_errors({"entries": [{"id": "x", "n_runs": 1, "n_tasks": 1, "repeats": 1, "flagged": 0, "infra": 0, "pr": 1, "experiment": {"sides": [{"value": "5", "mean": 2.0, "runs": 1}]}}]})

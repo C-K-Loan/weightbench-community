@@ -139,6 +139,12 @@
     return h % 5;
   }
 
+  // an experiment has one score per setting; one mean over all of them would say nothing
+  function sidesOf(e) {
+    const x = e.experiment, s = x && typeof x === "object" && Array.isArray(x.sides) ? x.sides.filter(function (v) { return v && isNum(v.mean); }) : [];
+    return s.length ? s : null;
+  }
+
   function rowEl(r, testData) {
     const e = r.e;
     const sys = e.system && typeof e.system === "object" ? e.system : {};
@@ -169,7 +175,11 @@
     if (r.twin) chips.append(chip("dash", "same author and model twice, effort only declared"));
     if (r.tied) chips.append(chip("ok", "tied"));
     if (r.state === "few") chips.append(chip("dash", isNum(e.repeats) ? repeatsWord(e.repeats) : "repeats unknown"));
-    if (r.state === "other") chips.append(chip("dash", "not ranked: " + r.reason));
+    const exp = sidesOf(e);
+    if (exp) {
+      chips.append(chip("", "experiment: " + txt(e.experiment.name)));
+      exp.forEach(function (s) { chips.append(chip("dash", txt(e.experiment.field) + " " + txt(s.value) + ": " + s.mean.toFixed(2))); });
+    } else if (r.state === "other") chips.append(chip("dash", "not ranked: " + r.reason));
     const flagged = isNum(e.flagged) ? e.flagged : 0;
     if (flagged > 0) chips.append(chip("bad", flagged + " of " + txt(e.n_runs) + " runs flagged, count 0"));
     if (chips.childNodes.length) nm.append(chips);
@@ -191,6 +201,7 @@
     const val = el("span", "val", r.mean === null ? "no score" : r.mean.toFixed(2));
     val.append(el("small", null, isNum(e.repeats) ? repeatsWord(e.repeats) : "repeats unknown"));
 
+    if (exp) { track.hidden = true; val.textContent = "per setting"; val.append(el("small", null, "no single score")); }
     lb.append(pos, nm, track, val);
     wrap.append(lb, detailEl(r, testData));
     return wrap;
@@ -210,6 +221,8 @@
     row("Runs", txt(e.n_runs) + " runs, " + txt(e.n_tasks) + " tasks, " + txt(e.repeats) + " repeats per task");
     row("System id", e.system_sha256 ? String(e.system_sha256).slice(0, 12) + ", harness " + txt(e.harness_verified) : "none, sent in before 2026-12-30");
     row("Kind, level", txt(e.kind) + ", " + txt(e.level));
+    const exp = sidesOf(e);
+    if (exp) row("Experiment", txt(e.experiment.name) + ", only " + txt(e.experiment.field) + " differs: " + exp.map(function (s) { return txt(s.value) + " = " + s.mean.toFixed(2) + " (" + txt(s.runs) + " runs)"; }).join(", "));
     row("Pull request", isNum(e.pr) ? "#" + e.pr : "unknown");
     row("Submitted", txt(e.submitted_at));
     if (r.state !== "pending") row("Approved", txt(e.approved_at) + " by " + txt(e.approved_by));

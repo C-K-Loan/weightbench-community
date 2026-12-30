@@ -151,6 +151,9 @@ def board_limits_errors(board: dict) -> list[str]:
             if not (_TASK_ID.match(task) and isinstance(value, (int, float)) and 0 <= value <= 1):
                 errs.append(f"entry {clean_text(e.get('id'), 60)}: per_task entry not allowed")
                 break
+        sides = (e.get("experiment") or {}).get("sides", [])
+        if len(sides) > 20 or any(not 0 <= s["mean"] <= 1 or not 0 < s["runs"] <= 1_000_000 for s in sides):
+            errs.append(f"entry {clean_text(e.get('id'), 60)}: experiment out of range")
     return errs
 
 

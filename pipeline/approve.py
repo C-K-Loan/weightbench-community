@@ -53,6 +53,20 @@ def index_row(run: dict, rep: dict, sub: Path, rel_root: str, now: str) -> dict:
             "author": rep["author"], "submission": rep["submission_id"], "transcript_sha256": run["files"].get("transcript.jsonl"), "accepted_at": now, "path": f"{rel_root}/runs/{run['run_id']}", **plan}
 
 
+def experiment_sides(rows: list[dict]) -> dict | None:
+    """One score per setting of an experiment, for the board: the mean over its tasks of the mean over the repeats. None if it is no experiment."""
+    rows = [r for r in rows if r.get("experiment") and not r["infra"]]
+    if not rows:
+        return None
+    sides = []
+    for value in dict.fromkeys(r["field_value"] for r in rows):
+        mine = [r for r in rows if r["field_value"] == value]
+        tasks = [[r["score"] for r in mine if r["task"] == t] for t in sorted({r["task"] for r in mine})]
+        text = common.clean_text(value.strip('"'), 60)
+        sides.append({"value": text, "mean": sum(sum(t) / len(t) for t in tasks) / len(tasks), "runs": len(mine)})
+    return {"name": rows[0]["experiment"], "field": rows[0]["field_changed"], "sides": sides[:20]}
+
+
 def run_keys(author: str, system: str | None, run_id: str, log: str | None) -> list[tuple]:
     """what makes a run the same run: its transcript, or the same author, system, task, network seed and sample number"""
     task, _, rest = run_id.partition("__")
@@ -122,13 +136,16 @@ def approve(hub, pr: int, by: str, *, own_runs: bool, tmp_dir: Path, now: str | 
     why = already_in(rep, rows)
     if why:
         raise Refused(why)
-    index.write_bytes(b"".join(line + b"\n" for line in rows) + b"".join(
-        json.dumps(index_row(run, rep, sub, rel_root, now), sort_keys=True).encode() + b"\n" for run in rep["runs"]))
+    new = [index_row(run, rep, sub, rel_root, now) for run in rep["runs"]]
+    index.write_bytes(b"".join(line + b"\n" for line in rows) + b"".join(json.dumps(r, sort_keys=True).encode() + b"\n" for r in new))
     hub.commit("runs", {**files, "index.jsonl": index}, f"approve {entry_id} (pull request {pr})")
     entry["status"] = "approved"
     entry["approved_at"] = now
     entry["approved_by"] = by
     entry["trace_path"] = rel_root
+    sides = experiment_sides(new)
+    if sides:
+        entry["experiment"] = sides
     note = f"approved {entry_id} by {by}" + (" (own runs)" if own_runs else "")
     common.add_change(board, note)
     common.write_board(hub, board, f"approved: {entry_id}", tmp_dir / "board")
