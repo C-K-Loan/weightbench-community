@@ -21,6 +21,7 @@ from pathlib import Path
 
 from . import (ALLOWED_SUFFIXES, BENCHMARK, FAKE_PREFIX, FIXED_TURNS, FLOOR_AGENTS, INEXACT_NETWORK_TASKS)
 from . import bench
+from . import fingerprint
 from .axes import (changed, completeness_level, config_sha256, derive_axes, files_manifest, recompute_kind)
 from .checks import allowed_path, RUN_ID_RE, SUB_ID_RE, USER_RE, run_checks
 from .redact import redact_text, sha256_file
@@ -40,6 +41,9 @@ class PackError(Exception):
     pass
 
 
+LOOP_VERSION = next(iter(reversed(json.loads(fingerprint.REGISTRY.read_text())["loop-agent"])))
+
+
 def meta_template(config: str | None = None) -> dict:
     """The human's answers, one file per submission. Copy it, fill every <...>, delete the rest."""
     meta = {
@@ -55,8 +59,8 @@ def meta_template(config: str | None = None) -> dict:
         "sandbox_selftest": {"passed": True, "at": "<UTC time of the self-test>"},
         "provenance": {"share_allowed": "yes", "train_use": "unknown", "output_terms_url": "<terms url>",
                        "output_terms_checked_at": "<YYYY-MM-DD>", "tuned_on_benchmark": False,
-                       "operator": "human"},
-        "runs_planned": 3,
+                       "operator": "<human, or agent_with_human_approval>"},
+        "runs_planned": "<number, fixed before the first run>",
         "attestation": {k: True for k in ATTESTATION_KEYS},
         "contact": "<public handle, never an email>",
         "infra_runs": {},
@@ -66,10 +70,10 @@ def meta_template(config: str | None = None) -> dict:
         c = json.loads(Path(config).read_text())
         body = c.get("body", {})
         meta.update(provider="<openai, google, anthropic, local, or other:NAME such as other:mistral>", reasoning_effort=body.get("reasoning_effort"),
-                    harness={"name": "loop-agent", "version": "1.0", "adapter": "cmd"},
+                    harness={"name": "loop-agent", "version": LOOP_VERSION, "adapter": "cmd"},
                     wrapper_commit="<git rev-parse HEAD in weightbench-community>")
         meta["config"].update(temperature=body.get("temperature", "unknown"), top_p=body.get("top_p", "unknown"),
-                              sampling_seed="the sample number of the run", max_output_tokens=body.get("max_tokens", "unknown"),
+                              sampling_seed="same_as_sample", max_output_tokens=body.get("max_tokens", "unknown"),
                               extra={"context_tokens": c.get("context_tokens")})
     return meta
 
@@ -95,6 +99,19 @@ def _transcript_facts(path: Path) -> tuple[str, list[str]]:
                 tools = sorted(str(t) for t in obj.get("tools", []))
                 break
     return version, tools
+
+
+def _last_event(path: Path) -> dict:
+    if not path.is_file():
+        return {}
+    with open(path, "rb") as f:
+        f.seek(max(0, path.stat().st_size - 200_000))
+        lines = f.read().splitlines()
+    try:
+        obj = json.loads(lines[-1]) if lines else {}
+    except ValueError:
+        return {}
+    return obj if isinstance(obj, dict) else {}
 
 
 def _ledger_has_submission(path: Path) -> bool:
@@ -184,6 +201,10 @@ def _run_partial(meta: dict, src: Path, dst: Path, run_id: str, submitter: str, 
         stop = "time_limit"
     elif result.get("returncode", 0) not in (0, None):
         stop = "crash"
+    # what the harness itself says about the end: a dead model server is not a finished run
+    end = _last_event(src / "transcript.jsonl")
+    if end.get("subtype") == "error_model_server":
+        stop = "usage_limit" if end.get("stop_reason") == "usage_limit" else "network_error"
     infra_note = (meta.get("infra_runs") or {}).get(run_id)
     cfg_default = {
         "temperature": "not_settable", "top_p": "not_settable", "sampling_seed": "not_settable",
@@ -194,7 +215,7 @@ def _run_partial(meta: dict, src: Path, dst: Path, run_id: str, submitter: str, 
         "feedback_limit": {"n_forward": facts["budget"].n_forward, "n_probe": facts["budget"].n_probe},
         "parallel_runs": "unknown",
     }
-    cfg = {**cfg_default, **(meta.get("config") or {})}
+    cfg = {**cfg_default, **(meta.get("config") or {}), **fingerprint.settings(src)}  # the log knows the settings better than meta.json
     harness = meta.get("harness") or {"name": "claude-code", "version": version, "adapter": "claude"}
     prov = {"share_allowed": "unknown", "train_use": "unknown", "output_terms_url": None,
             "output_terms_checked_at": None, "tuned_on_benchmark": True, "selection_split": "none"}
@@ -227,7 +248,9 @@ def _run_partial(meta: dict, src: Path, dst: Path, run_id: str, submitter: str, 
     }
     if run["price_table"] is not None and usage.get("total_cost_usd") is not None:
         run["usd"] = float(usage["total_cost_usd"])
+    run["fingerprints"] = fingerprint.of_run(dst)
     run["config_sha256"] = config_sha256(run)
+    run["system_sha256"] = fingerprint.system_sha256(run, released_sha=facts["prompt"], task_wall=budget_wall, task_feedback=cfg_default["feedback_limit"])
     cands = _candidates(dst, run_id, result, _ledger_has_submission(src / "ledger.jsonl"))
     if cands:
         (dst / "candidates.jsonl").write_text("".join(json.dumps(c, sort_keys=True) + "\n" for c in cands))

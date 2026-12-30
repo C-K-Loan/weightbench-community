@@ -17,11 +17,9 @@ RUN=runs/${TASK}__cmd-${MODEL//\//_}__s0__r$SAMPLE
 
 # a fresh home for every run, holding only what the contestant may read. It is outside your own home folder on purpose:
 # the benchmark's log keeps the agent's path, that log is public and may not be edited
-RUNHOME=${WB_HOMES:-/var/tmp/wb-homes}/$TASK-$SAMPLE-$CONFIG
-case $RUNHOME in /home/*|/Users/*|/root/*) echo "WB_HOMES must not be inside a home folder: the path becomes public"; exit 2;; esac
-[ ! -e "$RUNHOME" ] || { echo "$RUNHOME exists already; every run needs a fresh one"; exit 2; }
+RUNHOME=$(mktemp -d /var/tmp/wb-home-XXXXXX)
 mkdir -p "$RUNHOME/.wbloop/configs" "$RUNHOME/.wbloop/prompts"
-cp "$HERE/loop_agent.py" "$HERE/events.py" "$RUNHOME/.wbloop/"
+cp "$HERE/loop_agent.py" "$HERE/events.py" "$HERE/run_task.sh" "$RUNHOME/.wbloop/"   # this script too: it is part of the fingerprint
 cp "$HERE/prompts/system.md" "$RUNHOME/.wbloop/prompts/"
 cp "$HERE/configs/$CONFIG.json" "$RUNHOME/.wbloop/configs/"
 

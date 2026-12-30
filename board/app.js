@@ -44,6 +44,8 @@
     else if (e.kind !== "fixed") { r.state = "other"; r.reason = "kind " + txt(e.kind); }
     else if (e.level !== "L3") { r.state = "other"; r.reason = "level " + txt(e.level); }
     else if (e.fake === true && testData !== true) { r.state = "other"; r.reason = "fake, not in ranks"; }
+    else if (e.tuned === true) { r.state = "other"; r.reason = "tuned on the benchmark"; }
+    else if (e.harness_verified === "declared") { r.state = "other"; r.reason = "harness not verified"; }
     else if (r.mean === null) { r.state = "other"; r.reason = "no score"; }
     else if (!isNum(e.repeats) || e.repeats < MIN_REPEATS) r.state = "few";
     else r.state = "ranked";
@@ -57,34 +59,63 @@
     return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   }
 
-  // Rows whose 95% intervals overlap with the row above share its rank.
-  function overlaps(a, b) {
-    const x = a.e, y = b.e;
-    return isNum(x.lo) && isNum(x.hi) && isNum(y.lo) && isNum(y.hi) && x.lo <= y.hi && y.lo <= x.hi;
+  // The main board is one fixed list: the 18 tasks whose start network is the paper's. Only rows that ran all of them get a rank.
+  const MAIN_TASKS = [
+    "TR01-BEH-001", "TR01-BKD-001", "TR01-BKD-002", "TR01-DWF-001", "TR01-DWF-002", "TR02-CTRL-001", "TR02-CTRL-002", "TR02-CTRL-003",
+    "TR02-CTRL-004", "TR02-SUPER-001", "TR04-GAME-001", "TR04-GAME-002", "TR04-GAME-003", "TR04-GO-001", "TR04-GRAFT-001", "TR04-HORIZON-001",
+    "TR05-DEAD-001", "TR05-DEAD-002"
+  ];
+
+  // Same settings sent in twice is one system: its runs are put together, so nobody is ranked by the better of two tries.
+  function pool(rows) {
+    const by = new Map(), out = [];
+    rows.forEach(function (r) {
+      const key = r.e.system_sha256;
+      if (!key || (r.state !== "few" && r.state !== "ranked")) { out.push(r); return; }
+      const first = by.get(key);
+      if (!first) { by.set(key, r); out.push(r); return; }
+      const e = Object.assign({}, first.e), n = first.e.repeats || 1, m = r.e.repeats || 1;
+      e.per_task = {};
+      MAIN_TASKS.forEach(function (t) { e.per_task[t] = (first.e.per_task[t] * n + r.e.per_task[t] * m) / (n + m); });
+      e.repeats = n + m; e.flagged = (first.e.flagged || 0) + (r.e.flagged || 0); e.n_runs = (first.e.n_runs || 0) + (r.e.n_runs || 0);
+      e.infra = (first.e.infra || 0) + (r.e.infra || 0); e.lo = null; e.hi = null;
+      first.e = e; first.pooled = (first.pooled || 1) + 1; first.mean = mainMean(e);
+      first.state = e.repeats < MIN_REPEATS ? "few" : "ranked";
+    });
+    return out;
+  }
+  function mainMean(e) {
+    return MAIN_TASKS.reduce(function (sum, t) { return sum + e.per_task[t]; }, 0) / MAIN_TASKS.length;
+  }
+
+  // Tied: the difference to the best row of the group, task by task, could be luck (95%).
+  function tiedWith(a, b) {
+    const d = MAIN_TASKS.map(function (t) { return a.e.per_task[t] - b.e.per_task[t]; });
+    const mean = d.reduce(function (x, y) { return x + y; }, 0) / d.length;
+    const varc = d.reduce(function (x, y) { return x + (y - mean) * (y - mean); }, 0) / (d.length - 1);
+    return Math.abs(mean) <= 2.11 * Math.sqrt(varc / d.length);   // t value for 18 tasks
   }
   function rankRows(rows) {
     const list = rows.filter(function (r) { return r.state === "ranked"; }).sort(byScore);
+    let head = null;
     list.forEach(function (r, i) {
-      const above = i > 0 ? list[i - 1] : null;
-      if (above && overlaps(above, r)) { r.rank = above.rank; r.tied = true; above.tieNext = true; }
-      else r.rank = i + 1;
+      if (head && tiedWith(head, r)) { r.rank = head.rank; r.tied = true; head.tieNext = true; }
+      else { r.rank = i + 1; head = r; }
     });
   }
 
-  // Groups are task sets. The biggest group is the main board.
   function buildGroups(data) {
     const testData = data.test_data === true;
-    const byKey = new Map();
+    const main = [], part = [];
     for (const e of data.entries) {
-      const tasks = taskNames(e);
-      const key = tasks.join("\n");
-      if (!byKey.has(key)) byKey.set(key, { tasks: tasks, rows: [] });
-      byKey.get(key).rows.push(makeRow(e, testData));
+      const r = makeRow(e, testData);
+      const all = MAIN_TASKS.every(function (t) { return e.per_task && isNum(e.per_task[t]); });
+      if (all) { r.mean = mainMean(e); main.push(r); } else part.push(r);
     }
-    const groups = Array.from(byKey.values());
-    groups.forEach(function (g) { rankRows(g.rows); g.rows.sort(byScore); });
-    groups.sort(function (a, b) { return (b.rows.length - a.rows.length) || (b.tasks.length - a.tasks.length); });
-    groups.forEach(function (g, i) { g.main = i === 0; });
+    const groups = [];
+    if (main.length || !part.length) groups.push({ main: true, tasks: MAIN_TASKS, rows: pool(main) });
+    if (part.length) groups.push({ main: false, tasks: [], rows: part });
+    groups.forEach(function (g) { if (g.main) rankRows(g.rows); else g.rows.forEach(function (r) { if (r.state === "ranked") r.state = "few"; }); g.rows.sort(byScore); });
     return groups;
   }
 
@@ -127,11 +158,12 @@
     nm.append(el("small", null, harness + " · " + effort));
     const chips = el("span", "chips");
     if (r.state === "pending") chips.append(chip("dash", "pending approval"));
+    if (r.pooled) chips.append(chip("", r.pooled + " submissions put together"));
     if (r.tied) chips.append(chip("ok", "tied"));
     if (r.state === "few") chips.append(chip("dash", isNum(e.repeats) ? repeatsWord(e.repeats) : "repeats unknown"));
     if (r.state === "other") chips.append(chip("dash", "not ranked: " + r.reason));
     const flagged = isNum(e.flagged) ? e.flagged : 0;
-    if (flagged > 0) chips.append(chip("bad", flagged + " flagged, count 0"));
+    if (flagged > 0) chips.append(chip("bad", flagged + " of " + txt(e.n_runs) + " runs flagged, count 0"));
     if (chips.childNodes.length) nm.append(chips);
 
     const track = el("span", "track c" + (colorOf(r.id) + 1));
@@ -168,6 +200,7 @@
     row("Harness", [txt(sys.harness), sys.harness_version ? String(sys.harness_version) : ""].join(" ").trim());
     row("Effort", sys.reasoning_effort === null ? "not set" : txt(sys.reasoning_effort));
     row("Runs", txt(e.n_runs) + " runs, " + txt(e.n_tasks) + " tasks, " + txt(e.repeats) + " repeats per task");
+    row("System id", e.system_sha256 ? String(e.system_sha256).slice(0, 12) + ", harness " + txt(e.harness_verified) : "none, sent in before 2026-12-30");
     row("Kind, level", txt(e.kind) + ", " + txt(e.level));
     row("Pull request", isNum(e.pr) ? "#" + e.pr : "unknown");
     row("Submitted", txt(e.submitted_at));
@@ -198,10 +231,12 @@
 
   function groupEl(g, rows, testData) {
     const sec = el("section", "card group");
-    const h = el("h3", null, g.main ? "Main board" : "Other task set");
-    h.append(el("small", null, g.tasks.length + " tasks"));
+    const h = el("h3", null, g.main ? "Main board" : "Only some of the tasks, no rank");
+    if (g.main) h.append(el("small", null, g.tasks.length + " tasks"));
     sec.append(h);
-    sec.append(el("p", "note", (g.main ? "Ranks compare only rows on these tasks: " : "Not ranked with the main board. Tasks: ") + (g.tasks.length ? g.tasks.join(", ") : "none listed")));
+    sec.append(el("p", "note", g.main
+      ? "Score: the plain mean over these " + g.tasks.length + " tasks. A rank needs all of them, 3 runs each. The paper averages over groups of tasks instead, so its numbers differ. Doing nothing already scores 1.0 on TR02-SUPER-001."
+      : "These scores are means over different tasks: do not compare them with each other or with the main board. Open a row to see its tasks."));
     const list = el("div", "rows");
     rows.forEach(function (r) { list.append(rowEl(r, testData)); });
     sec.append(list);

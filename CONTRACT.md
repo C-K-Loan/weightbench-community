@@ -57,7 +57,7 @@ submissions/<hf_user>/<submission_id>/
 | `exact_network` | A | boolean | yes | `false` when the start network is not the paper's (the 3 changed-book tasks) | |
 | `numeric_stack` | A | string | yes | from the build marker, `"numpy==2.5.4 torch==2.15.0+cpu"` | |
 | `code_commit` ◆ | P | string | yes | commit of the benchmark code, full 40 characters | must be the commit above; `git status` clean |
-| `prompt_sha256` ◆ | A | string | yes | hash of the task prompt the agent got (axis M: recorded for every run) | must equal the released prompt for `fixed` |
+| `prompt_sha256` ◆ | A | string | yes | hash of the text of `TASK.md` (axis M: recorded for every run) | must equal the released prompt for `fixed` |
 | `budget_turns` ◆ | A | integer | yes | `200` | |
 | `turns_used` | A | integer or null | yes | all agents added up | |
 | `budget_tokens` ◆ | P | integer or null | yes | `null` if no token limit was set | |
@@ -69,6 +69,8 @@ submissions/<hf_user>/<submission_id>/
 | `budget_scope` ◆ | A | string | yes | `team` (one limit for all agents) or `per_agent` | `per_agent` is never `experiment` |
 | `config` ◆ | A | object | yes | the settings of section 2b | every key present |
 | `config_sha256` | A | string | yes | hash of the full config (section 2b) | recomputed. Same hash = same cell |
+| `fingerprints` | A | object | written by `pack` | SHA-256 of the harness code, its config, its added system prompt and the launch text, from the first line of the transcript. `null` for a harness that logs none (Claude Code, Codex): those are known by their version | must equal the transcript; the config shown there must have its hash; the launch text must be the benchmark's |
+| `system_sha256` | A | string | written by `pack` | the same system on every task: the full config without what belongs to the task or the repeat (task prompt, default limits, seed), plus `fingerprints` | recomputed. One per submission |
 | `agents` | A | array | yes | one entry per agent: `{"agent_id", "role", "model", "reasoning_effort", "turns_used", "tokens_used"}` | |
 | `submitted_candidate_id` | P | string or null | yes | `"c001"`; `null` when nothing was handed in | exists in `candidates.jsonl` |
 | `dev_sample_sha256` | P | string or null | yes | `null` here: these tasks give the agent no development score | |
@@ -184,7 +186,7 @@ The **system** is what a board row ranks: model + reasoning effort + harness nam
 | Harness or its version, one agent, released prompt, built-in adapter or a `cmd` wrapper with public `wrapper_commit` | `fixed`. Own row per system. Only Claude Code 2.1.358 rows carry the mark "paper setup" |
 | Sampling settings (temperature, top_p, sampling seed, output limit) of a `cmd` agent, recorded | `fixed`. They are part of the system: a custom agent has to choose them. Comparing two values of one is an `experiment` |
 | Same model in two harnesses, to compare the harnesses | `experiment`, the harness is the changed thing, both sides through the same sandbox |
-| Fewer tasks than 21 | `fixed`. Compared only on tasks both sides ran |
+| Fewer tasks than 21 | `fixed`. The main board needs the 18 tasks with the paper's networks; with fewer the row is shown apart, without a rank |
 | 1 or 2 repeats instead of 3 | `fixed`. Shown hatched, with the wider interval, below the 3-repeat rows in case of a tie |
 | Other sample numbers | `fixed` |
 | `exact_network: false` | `fixed`, left out of every mean that is compared with the paper |
@@ -222,6 +224,14 @@ The **system** is what a board row ranks: model + reasoning effort + harness nam
 7. Only allowed file names and types; size limits hold; `.npz` loads with pickle off.
 8. The human said yes to publishing, separately from the yes to running.
 `python -m wbc check` does 1 to 7 for you. Intake repeats all of them and its result is the one that counts.
+
+## 8b. What the numbers mean
+- **Fingerprints are the contributor's word.** They show that a run claims published code and settings, exactly. Only running it again shows that this code made the run.
+- **Score:** plain mean over tasks. The paper takes the mean of its task groups and leaves `cmd` agents out, so its numbers differ.
+- **Rank:** approved, `fixed`, L3, all 18 main tasks, 3 runs each, not tuned on the benchmark, harness registered or built in. Submissions with the same `system_sha256` are put together. Rows are tied when the difference to the leader, task by task, could be luck.
+- **Interval:** draws tasks, then runs within a task. With one run per task there is none.
+- **Flagged runs count 0.** There is no review path yet, so they stay at 0; the raw score is in the dataset.
+- **Baseline for a later team test:** accepted `fixed` runs may serve, if the plan is dated before the first team run and nothing differs except `field_changed` and `follows_from`.
 
 ## 9. The pull request
 - Target: the intake dataset `CKL/weightbench-inbox` (public), as a pull request, never a push to main.

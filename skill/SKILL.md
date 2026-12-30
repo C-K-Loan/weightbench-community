@@ -83,7 +83,7 @@ Every run gets one value per axis, A to M, in `run.json` under `axes`. Use the w
 |---|---|---|---|---|---|
 | **A** Target | What is done to the weights? | `scratch`, `partial`, `repair`, `edit`, `read` | set by the task | no. Choose other tasks | `--task` |
 | **B** Author | Who decides the weights, and how? | `llm`, `search`, `method`, `human` | `llm` | `method`: a fixed recipe without AI, as a control | `--agent cmd` |
-| **C** Feedback | How often may it run the network? | `none`, `k runs`, `unlimited` | `k runs`: the task's own limit, never a score | a lower limit, `none`, or another access condition | `--condition` |
+| **C** Feedback | How often may it run the network? | `none`, `k runs`, `unlimited` | the task's own limit, never a score: `k runs`, or `none` where the task allows no runs. `pack` fills it in | a lower limit, `none`, or another access condition | `--condition` |
 | **D** Tools | What can it use? | `none`, `sandbox`, `full` | `sandbox`, stock tools | a tool added or removed, a harness setting | your wrapper |
 | **E** Knowledge | What help is in the prompt? | `spec`, `hint`, `data` | `spec` | only through M: hints give `hint`, examples give `data` | see M |
 | **F** Budget | What stops it? | `turns`, `tokens`, `time`, `cost`, `passes`, `none` | `turns` (200) and the task's `time` limit | another number of turns, in at least 3 steps | `--max-turns` |
@@ -178,7 +178,7 @@ bash ../weightbench-community/agents/run_task.sh TR05-DEAD-001 62 mistral-small-
 
 ```bash
 TASK=TR05-DEAD-001; SAMPLE=62; MODEL=claude-haiku-5-5
-RUNHOME=$PWD/../wb-homes/$TASK-$SAMPLE; mkdir -p "$RUNHOME"
+RUNHOME=$(mktemp -d /var/tmp/wb-home-XXXXXX)      # outside your own home folder: the log keeps this path and is public
 curl -fsSL https://claude.ai/install.sh | HOME="$RUNHOME" bash -s 2.1.358
 weightbench build --task $TASK --seed 0
 # CLAUDE_CODE_OAUTH_TOKEN comes from "claude setup-token". Your human sets it, you never print it.
@@ -203,7 +203,7 @@ weightbench-verify runs/<run_id>     # must end with RESULT: PASS
 |---|---|---|
 | `valid: true`, no quarantine | A normal result | Keep it, whatever the score |
 | `valid: false` or no submission | A real result: 0 | Keep it. Do not repeat it |
-| The agent never started (`result.json` has empty `usage`, the transcript is only an error message) | Not a result, although the benchmark writes a flagged 0 | As above: `infra_runs`, fix the cause, next free number |
+| The agent never started (`run_task.sh` says so; the transcript holds an error message, no model answer and no command) | Not a result, although the benchmark writes a flagged 0 | As above: `infra_runs`, fix the cause, next free number |
 | `quarantined: true` | Flagged, counts 0 | Keep it. Read the flag, add a comment, let someone else decide |
 | Login error, usage limit, network failure, full disk, evaluator crash | Not a result | Keep the folder and submit it too: in `meta.json` add `"infra_runs": {"<run_id>": "what broke"}`. Run again with the next free sample number |
 | `RESULT: FAIL` | Damaged evidence | Do not submit it as a result. Report it |
@@ -248,7 +248,9 @@ submissions/<hf_user>/<submission_id>/
 
 **Write the three contract files.**
 
-Write the human's answers first: `python -m wbc meta-template > meta.json`, fill every `<...>`, and delete what you do not know. For the reference harness use `python -m wbc meta-template --config agents/configs/<name>.json`, which fills in the harness and the model settings. Then:
+Write the human's answers first: `python -m wbc meta-template > meta.json`, fill every `<...>`, and delete what you do not know. For the reference harness use `python -m wbc meta-template --config agents/configs/<name>.json`, which fills in the harness and the model settings; leave `sampling_seed` as it is. `runs_planned` is the number you fixed before the first run. No price list? Set `price_table` to `null`, then no cost is shown.
+
+Run `pack`, `check` and `submit` with the benchmark's Python (`$WB_HARNESS_VENV/bin/python`), from the `weightbench-community` folder, with `--bench <WeightBench folder>`. `submit` sends to our public inbox, `CKL/weightbench-inbox`, unless you give another `--hub`. Then:
 
 ```bash
 python -m wbc pack <runs dir> --kind fixed --submitter <hf_user> --slug <slug> --out <dir> --meta meta.json

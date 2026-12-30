@@ -759,6 +759,70 @@
     },
     "fake": {
       "type": "boolean"
+    },
+    "system_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "fingerprints": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "source",
+        "harness_code_sha256",
+        "harness_config_sha256",
+        "system_prompt_sha256",
+        "launch_prompt_sha256"
+      ],
+      "properties": {
+        "format": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "wbc-fp/1",
+            "legacy-1.0",
+            null
+          ]
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "transcript",
+            "version_only"
+          ]
+        },
+        "harness_code_sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "harness_config_sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "system_prompt_sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "launch_prompt_sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
     }
   }
 }

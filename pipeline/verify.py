@@ -23,6 +23,7 @@ if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
 from pipeline import common, fetch, rescore  # noqa: E402
+from wbc import fingerprint  # noqa: E402
 from pipeline.common import Refused, clean_text  # noqa: E402
 
 TOL = 1e-4  # other processors round a little differently; the board always shows our own value
@@ -41,8 +42,9 @@ def _mean(xs: list[float]) -> float:
 
 
 def summarize(runs: list[dict]) -> dict:
-    """Summary of contract section 1/report: mean = mean over tasks of the per-task mean of counted runs (infra
-    runs excluded); lo/hi = 2.5 and 97.5 percent bootstrap over the per-task means (seed 0), or the single value."""
+    """mean = mean over tasks of the per-task mean of counted runs (runs that never started excluded). lo/hi = 2.5 and 97.5
+    percent, drawing tasks and then runs within each task, as the benchmark does. Null with one task, or with a task that ran
+    only once: then nothing is known about the luck of a single run."""
     per_task: dict[str, list[float]] = {}
     runs_per_task: dict[str, int] = {}
     for r in runs:
@@ -53,11 +55,10 @@ def summarize(runs: list[dict]) -> dict:
     mean = lo = hi = None
     if means:
         mean = _mean(means)
-        if len(means) == 1:
-            lo = hi = means[0]
-        else:
+        if len(means) > 1 and min(runs_per_task.values()) > 1:
             rng = random.Random(0)
-            stats = sorted(_mean(rng.choices(means, k=len(means))) for _ in range(2000))
+            per = list(per_task.values())
+            stats = sorted(_mean([_mean(rng.choices(v, k=len(v))) for v in rng.choices(per, k=len(per))]) for _ in range(2000))
             lo, hi = stats[int(0.025 * 2000)], stats[int(0.975 * 2000) - 1]
     return {"n_runs": len(runs), "n_tasks": len(runs_per_task),
             "repeats_min": min(runs_per_task.values()) if runs_per_task else 0,
@@ -226,6 +227,9 @@ def verify_submission(args: argparse.Namespace) -> dict:
     _add(checks, "score_match", "fail" if score_mismatch else "pass",
          f"re-scored value differs from result.json on {len(score_mismatch)} runs" if score_mismatch else
          f"re-scored values equal result.json s_wb within {TOL:g}")
+    ids = {r["system_sha256"] for r in runs if not r["infra"]}
+    _add(checks, "system_same_settings", "fail" if len(ids) > 1 and kind == "fixed" else "pass",
+         "same settings on every run" if len(ids) <= 1 else f"{len(ids)} different settings in one submission")
     _add(checks, "system_same", "fail" if len(systems) > 1 else "pass",
          "one system in the submission" if len(systems) <= 1 else f"{len(systems)} systems in one submission")
     if fake:
@@ -328,7 +332,10 @@ def _run_one(run_dir: Path, name: str, bench, weightbench_verify, art_root: Path
            "score_ours": score, "score_claimed": claimed, "counted": counted, "valid": bool(valid),
            "quarantined": quarantined, "flags": flags, "level": meta.get("level") if isinstance(meta.get("level"), int) else None,
            "output_tokens": output_tokens, "wall_s": float(wall) if isinstance(wall, (int, float)) and not isinstance(wall, bool) else None,
-           "infra": infra, "files": files}
+           "infra": infra, "files": files,
+           "tuned": bool((meta.get("provenance") if isinstance(meta.get("provenance"), dict) else {}).get("tuned_on_benchmark", True)),
+           "harness_verified": fingerprint.verified(harness, fingerprint.of_run(run_dir)),
+           "system_sha256": meta["system_sha256"] if re.fullmatch("[0-9a-f]{64}", str(meta.get("system_sha256"))) else None}
     return rec, problems, failed_wb, failed_rs, mismatch, system, fake
 
 

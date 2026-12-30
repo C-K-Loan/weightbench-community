@@ -19,6 +19,8 @@ import shutil
 import time
 from pathlib import Path
 
+os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")  # hundreds of lines of bars hide the one line that matters
+
 REPOS = ("inbox", "runs", "results", "board")
 _REPO_RE = re.compile(r"^[a-z0-9-]{1,40}$")
 

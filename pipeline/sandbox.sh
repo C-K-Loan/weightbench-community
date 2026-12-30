@@ -87,7 +87,7 @@ done <<<"$prefixes"
 # Read-only: our code folders; the benchmark checkout, every top-level entry except runs/ (the benchmark's own
 # runs are private and the verifier has no use for them; git status needs the whole tracked tree and .git); the
 # artifacts; the submission; the script's folder.
-ro_paths=("$repo/pipeline" "$repo/wbc" "$repo/schemas")
+ro_paths=("$repo/pipeline" "$repo/wbc" "$repo/schemas" "$repo/agents")
 for entry in "$bench_dir"/* "$bench_dir"/.[!.]*; do
   [ -e "$entry" ] || continue
   [ "$(basename "$entry")" = "runs" ] && continue

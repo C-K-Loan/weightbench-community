@@ -44,12 +44,16 @@ def pending_entry(rep: dict, now: str) -> dict:
         if not run["infra"]:
             per_task.setdefault(run["task"], []).append(float(run["counted"]))
     summary = rep["summary"]
+    ids = {r.get("system_sha256") for r in rep["runs"] if not r["infra"]}
     return {
         "id": f"{rep['author']}/{rep['submission_id']}", "status": "pending", "pr": rep["pr"],
         "author": rep["author"], "kind": rep["kind"], "level": rep["level"], "fake": rep["fake"],
         "system": rep["system"], "mean": summary["mean"], "lo": summary["lo"], "hi": summary["hi"],
         "n_runs": summary["n_runs"], "n_tasks": summary["n_tasks"], "repeats": summary["repeats_min"],
         "flagged": summary["flagged"], "infra": summary["infra"],
+        "tuned": any(r.get("tuned") for r in rep["runs"]),
+        "harness_verified": min((r.get("harness_verified", "declared") for r in rep["runs"]), key=("declared", "vendor", "registered").index),
+        "system_sha256": next(iter(ids)) if len(ids) == 1 else None,
         "per_task": {t: sum(v) / len(v) for t, v in per_task.items()},
         "submitted_at": now, "approved_at": None, "approved_by": None, "trace_path": None,
     }

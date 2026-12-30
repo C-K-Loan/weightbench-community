@@ -13,7 +13,7 @@ Made in the research group behind [Self-Edit](https://github.com/miheer-smk/Self
 ```bash
 git clone https://github.com/C-K-Loan/weightbench-community && cd weightbench-community
 pip install "huggingface_hub==2.7.0"
-hf auth login                      # a token with write access, from huggingface.co/settings/tokens
+hf auth login                      # a token with write access, from huggingface.co/settings/tokens; or set HF_TOKEN
 python -m wbc dummy --send
 ```
 
@@ -24,13 +24,14 @@ This opens a real pull request with a ready-made dummy. The bot fetches it, chec
 1. **Set up the benchmark:** [`skill/SKILL.md`](skill/SKILL.md), step 4. Linux, no graphics card needed.
 2. **Pick a harness:** we recommend the reference harness, `agents/loop_agent.py`, the same small loop for every model, one command per run. Claude Code, Codex or your own work too: [`HARNESSES.md`](HARNESSES.md).
 3. **Run one task,** for example `TR05-DEAD-001`. Then the rest you planned. Keep every run, also the zeros.
-4. **Pack, check, send:**
+4. **Pack, check, send.** These need the Python of the benchmark from step 1, not the one of the dry run:
 
 ```bash
-python -m wbc meta-template --config agents/configs/<your config>.json > meta.json   # fill in every <...>
-python -m wbc pack <runs folder> --kind fixed --submitter <your HF name> --slug <short-name> --out out --meta meta.json --bench <WeightBench folder>
-python -m wbc check  out/submissions/<your HF name>/<id> --bench <WeightBench folder>
-python -m wbc submit out/submissions/<your HF name>/<id> --author <your HF name> --bench <WeightBench folder>
+PY=$WB_HARNESS_VENV/bin/python              # the .venv in the WeightBench folder
+$PY -m wbc meta-template --config agents/configs/<your config>.json > meta.json   # fill in every <...>
+$PY -m wbc pack <runs folder> --kind fixed --submitter <your HF name> --slug <short-name> --out out --meta meta.json --bench <WeightBench folder>
+$PY -m wbc check  out/submissions/<your HF name>/<id> --bench <WeightBench folder>
+$PY -m wbc submit out/submissions/<your HF name>/<id> --author <your HF name> --bench <WeightBench folder>
 ```
 
 Or give [`skill/SKILL.md`](skill/SKILL.md) to your agent and say "send PR" at the end.
@@ -59,4 +60,4 @@ Pull requests are never merged. A closed one with "accepted" is in.
 
 Tests: `python -m pytest tests`. Tests that need the benchmark are skipped, unless `WBC_TEST_BENCH=<benchmark checkout>` is set.
 
-This is new: it works, but a full review is still to come. Please open an issue when something is unclear.
+This is new. It has had a security and a method review, both by an AI model, and none yet by an outside person. Please open an issue when something is unclear.

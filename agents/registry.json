@@ -1,0 +1,22 @@
+{
+ "loop-agent": {
+  "1.0": {
+   "format": "legacy-1.0",
+   "harness_code_sha256": "73d2e807385fbdb77b76b3ced37b4f2769e3532801bbe0d85b5fde38d6614152",
+   "system_prompt_sha256": "dcb806c193f165e670bf254970f9c320c2d942b4911135d160be79a73c26e8ec",
+   "configs": {
+    "mistral-small-2603-high": "f02fd246055bc13c12aa860842948a3bb6f40d0a4c1ee34d5a5e748316ead0a4",
+    "qwen3.5-4b": "40c533a566a5b3592db1c16e7bf826c095cfff9dc025d4433bfee32a83b6c1d4"
+   }
+  },
+  "1.1": {
+   "format": "wbc-fp/1",
+   "harness_code_sha256": "7dc42b6784dbf6c6277e40a2478293901ab91e763d9afb6233288b1fc6492840",
+   "system_prompt_sha256": "de3ea2d2f4c9ee546200779b024a602b6ee63be642466d511e441a04e62cd44d",
+   "configs": {
+    "mistral-small-2603-high": "ee19e4f9fb818b2920ac7f603b2fbed009cf1fe8a2388668dfea6c37b4537dc2",
+    "qwen3.5-4b": "8d6579db7c1ad069df58c1da57dc62fbdac5fcb5fb3cfab02b8741e06972ea26"
+   }
+  }
+ }
+}

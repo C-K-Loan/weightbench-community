@@ -17,6 +17,7 @@ from pathlib import Path
 
 from . import (ALLOWED_SUFFIXES, BENCHMARK, FAKE_PREFIX, INEXACT_NETWORK_TASKS, MAX_FILE_BYTES,
                MAX_NPZ_UNPACKED, MAX_RUN_BYTES, MAX_SUBMISSION_BYTES, MAX_SUBMISSION_FILES, PAPER_COMMIT)
+from . import fingerprint
 from .axes import (AXES, CHANGEABLE, changed, completeness_level, config_sha256, derive_axes, files_manifest,
                    flatten, recompute_kind)
 from .schema import check_file
@@ -588,6 +589,37 @@ def c_run_config(ctx: Ctx):
             out.append(_f("run.config", FAIL, f"{rc.id}: kind experiment without an experiment name"))
         return out or [_f("run.config", PASS, f"{rc.id}: config complete, hash ok")]
     return _per_run(ctx, "run.config", fn)
+
+
+@check
+def c_run_fingerprints(ctx: Ctx):
+    """run.json must say what the log says, and the settings must be the ones the log shows."""
+    def fn(rc):
+        run, out = rc.run, []
+        in_log = fingerprint.of_run(rc.dir)
+        if "fingerprints" not in run:                              # packed before 2026-12-30
+            if in_log["source"] == "transcript":
+                out.append(_f("run.fingerprints", FLAG, f"{rc.id}: the log has fingerprints, run.json does not; pack it again with the current tool"))
+            return out or [_f("run.fingerprints", PASS, f"{rc.id}: known by its version only")]
+        facts = ctx.task_facts(run["task_id"])
+        if run["fingerprints"] != in_log:
+            out.append(_f("run.fingerprints", FAIL, f"{rc.id}: fingerprints differ from the first line of the transcript"))
+        if fingerprint.config_echo_ok(rc.dir) is False:
+            out.append(_f("run.fingerprints", FAIL, f"{rc.id}: the config in the log does not have the hash the log claims"))
+        wrong = [k for k, v in fingerprint.settings(rc.dir).items() if run["config"].get(k) != v]
+        if wrong:
+            out.append(_f("run.fingerprints", FAIL, f"{rc.id}: {', '.join(wrong)} in run.json differ from the log"))
+        want = fingerprint.system_sha256(run, released_sha=facts["prompt"], task_wall=facts["wall"], task_feedback=facts["feedback"])
+        if run.get("system_sha256") != want:
+            out.append(_f("run.fingerprints", FAIL, f"{rc.id}: system_sha256 does not follow from the config"))
+        other = fingerprint.served_models(rc.dir) - {run["model"]}
+        if other:
+            out.append(_f("run.served_model", FLAG, f"{rc.id}: the server called the model {sorted(other)[0]!r}, the run says {run['model']!r}"))
+        launch = in_log["launch_prompt_sha256"]
+        if launch and run["kind"] == "fixed" and launch != ctx.bench().launch_prompt_sha256(run["budget_turns"]):
+            out.append(_f("run.fingerprints", FAIL, f"{rc.id}: the launch prompt is not the benchmark's own"))
+        return out or [_f("run.fingerprints", PASS, f"{rc.id}: fingerprints follow the log, harness {fingerprint.verified(run['harness'], in_log)}")]
+    return _per_run(ctx, "run.fingerprints", fn)
 
 
 @check

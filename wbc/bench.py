@@ -75,6 +75,12 @@ def prompt_sha256(task_id: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def launch_prompt_sha256(max_turns: int) -> str:
+    """SHA-256 of the text the benchmark hands to every agent at the start (PROMPT.md); it is the same for all tasks."""
+    from weightbench import runner
+    return hashlib.sha256((runner.AGENT_PREAMBLE + runner.turn_cap_note(max_turns) + "\nBegin by reading TASK.md.").encode()).hexdigest()
+
+
 def start_sha256(task_id: str) -> str:
     """SHA-256 over sorted '<path> <sha256>' lines of the task's public artifact files (seed 0)."""
     from weightbench.manifest import hash_tree
