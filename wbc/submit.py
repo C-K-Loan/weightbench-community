@@ -9,6 +9,7 @@ import json
 import shutil
 import tempfile
 import time
+from collections import Counter
 from pathlib import Path
 
 from . import TOOL_NAME, TOOL_VERSION
@@ -21,6 +22,9 @@ MAX_OPEN_PER_AUTHOR = 3
 
 class SubmitError(Exception):
     pass
+
+
+MAX_COMMENT = 30_000  # the Hub refuses comments over 65,536 characters
 
 
 def _kind_label(sub: dict) -> str:
@@ -37,10 +41,18 @@ def make_title(sub: dict) -> str:
 def checklist(findings: list[Finding], sub: dict) -> str:
     lines = [f"Checklist (contract section 8) for {sub['submitter']}/{sub['submission_id']}",
              f"runs_planned {sub['runs_planned']} / runs_started {sub['runs_started']}", ""]
-    for f in findings:
+    passed = Counter(f.id for f in findings if f.status == "pass")
+    seen = set()
+    for f in findings:  # a check that passed for many runs is one line: 54 runs would not fit into one comment
+        if f.status == "pass" and passed[f.id] > 1:
+            if f.id not in seen:
+                lines.append(f"- [x] {f.id}: pass, {passed[f.id]} times")
+            seen.add(f.id)
+            continue
         tick = "x" if f.status in ("pass", "flag", "skip") else " "
-        lines.append(f"- [{tick}] {f.id}: {f.status} {f.note}")
-    return "\n".join(lines)
+        lines.append(f"- [{tick}] {f.id}: {f.status} {f.note[:300]}")
+    text = "\n".join(lines)
+    return text if len(text) <= MAX_COMMENT else text[:MAX_COMMENT].rsplit("\n", 1)[0] + "\n- more in submission.json, field `checks`"
 
 
 def submit(root, *, hub_spec: str, repo: str = "inbox", author: str, allow_fake: bool = False,

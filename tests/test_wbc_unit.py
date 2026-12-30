@@ -221,3 +221,13 @@ def test_account_usage_and_mounts_are_redacted():
     assert out[0] == {"type": "rate_limit_event", "rate_limit_info": "<redacted>", "uuid": "u"}
     assert out[1] == {"text": "see /mnt/<redacted> and 3/mnt/x", "n": 1}
     assert redact.redact_text(redact.redact_text(text)) == redact.redact_text(text)
+
+
+def test_checklist_of_a_full_round_fits_into_one_comment():
+    from wbc.checks import FAIL, Finding
+    from wbc.submit import MAX_COMMENT, checklist
+    sub = {"submitter": "u", "submission_id": "s", "runs_planned": 63, "runs_started": 63}
+    many = [Finding(f"run.{c}", "pass", "x" * 150) for c in range(20) for _ in range(63)]
+    text = checklist(many + [Finding("run.flags", "flag", "look here"), Finding("privacy", FAIL, "bad")], sub)
+    assert len(text) < 3000 and "run.3: pass, 63 times" in text and "- [x] run.flags: flag look here" in text and "- [ ] privacy: fail bad" in text.lower()
+    assert len(checklist([Finding("a", "flag", "y" * 900)] * 500, sub)) <= MAX_COMMENT + 60
