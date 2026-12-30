@@ -37,7 +37,7 @@
   function makeRow(e, testData) {
     const r = {
       e: e, id: String(e.id), mean: isNum(e.mean) ? e.mean : null, state: "",
-      reason: "", rank: null, tied: false, tieNext: false
+      reason: "", rank: null, tied: false
     };
     if (e.status === "pending") r.state = "pending";
     else if (e.status !== "approved") { r.state = "other"; r.reason = "status " + txt(e.status); }
@@ -66,11 +66,11 @@
     "TR05-DEAD-001", "TR05-DEAD-002"
   ];
 
-  // Same settings sent in twice is one system: its runs are put together, so nobody is ranked by the better of two tries.
+  // The same system sent in twice by one author is one row: its runs are put together, so nobody is ranked by the better of two tries.
   function pool(rows) {
     const by = new Map(), out = [];
     rows.forEach(function (r) {
-      const key = r.e.system_sha256;
+      const key = r.e.system_sha256 ? JSON.stringify([r.e.author, r.e.system_sha256, r.e.system, r.e.harness_verified]) : null;
       if (!key || (r.state !== "few" && r.state !== "ranked")) { out.push(r); return; }
       const first = by.get(key);
       if (!first) { by.set(key, r); out.push(r); return; }
@@ -79,6 +79,7 @@
       MAIN_TASKS.forEach(function (t) { e.per_task[t] = (first.e.per_task[t] * n + r.e.per_task[t] * m) / (n + m); });
       e.repeats = n + m; e.flagged = (first.e.flagged || 0) + (r.e.flagged || 0); e.n_runs = (first.e.n_runs || 0) + (r.e.n_runs || 0);
       e.infra = (first.e.infra || 0) + (r.e.infra || 0); e.lo = null; e.hi = null;
+      e.se_runs = isNum(first.e.se_runs) && isNum(r.e.se_runs) ? Math.sqrt(Math.pow(n * first.e.se_runs, 2) + Math.pow(m * r.e.se_runs, 2)) / (n + m) : null;
       first.e = e; first.pooled = (first.pooled || 1) + 1; first.mean = mainMean(e);
       first.state = e.repeats < MIN_REPEATS ? "few" : "ranked";
     });
@@ -88,20 +89,20 @@
     return MAIN_TASKS.reduce(function (sum, t) { return sum + e.per_task[t]; }, 0) / MAIN_TASKS.length;
   }
 
-  // Tied: the difference to the best row of the group, task by task, could be luck (95%).
-  function tiedWith(a, b) {
+  // Clearly better: the difference, task by task, is larger than luck (95%). The error is the larger of two: the one seen across
+  // tasks, and the one that comes from repeating runs.
+  function clearlyBetter(a, b) {
     const d = MAIN_TASKS.map(function (t) { return a.e.per_task[t] - b.e.per_task[t]; });
     const mean = d.reduce(function (x, y) { return x + y; }, 0) / d.length;
     const varc = d.reduce(function (x, y) { return x + (y - mean) * (y - mean); }, 0) / (d.length - 1);
-    return Math.abs(mean) <= 2.11 * Math.sqrt(varc / d.length);   // t value for 18 tasks
+    const runs = Math.pow(a.e.se_runs || 0, 2) + Math.pow(b.e.se_runs || 0, 2);
+    return mean > 2.11 * Math.sqrt(Math.max(varc / d.length, runs));   // t value for 18 tasks
   }
+  // Rank = 1 + the number of systems that are clearly better.
   function rankRows(rows) {
     const list = rows.filter(function (r) { return r.state === "ranked"; }).sort(byScore);
-    let head = null;
-    list.forEach(function (r, i) {
-      if (head && tiedWith(head, r)) { r.rank = head.rank; r.tied = true; head.tieNext = true; }
-      else { r.rank = i + 1; head = r; }
-    });
+    list.forEach(function (r) { r.rank = 1 + list.filter(function (o) { return clearlyBetter(o, r); }).length; });
+    list.forEach(function (r) { r.tied = list.some(function (o) { return o !== r && o.rank === r.rank; }); });
   }
 
   function buildGroups(data) {
@@ -115,7 +116,7 @@
     const groups = [];
     if (main.length || !part.length) groups.push({ main: true, tasks: MAIN_TASKS, rows: pool(main) });
     if (part.length) groups.push({ main: false, tasks: [], rows: part });
-    groups.forEach(function (g) { if (g.main) rankRows(g.rows); else g.rows.forEach(function (r) { if (r.state === "ranked") r.state = "few"; }); g.rows.sort(byScore); });
+    groups.forEach(function (g) { if (g.main) rankRows(g.rows); else g.rows.forEach(function (r) { if (r.state === "ranked") r.state = "part"; }); g.rows.sort(byScore); });
     return groups;
   }
 
@@ -146,7 +147,7 @@
     lb.dataset.key = r.id;
 
     const pos = el("span", "pos");
-    if (r.rank !== null) pos.textContent = (r.tied || r.tieNext ? "=" : "") + r.rank;
+    if (r.rank !== null) pos.textContent = (r.tied ? "=" : "") + r.rank;
     else {
       pos.textContent = "·";
       pos.title = r.state === "pending" ? "pending approval, no rank" : "no rank";
@@ -235,7 +236,7 @@
     if (g.main) h.append(el("small", null, g.tasks.length + " tasks"));
     sec.append(h);
     sec.append(el("p", "note", g.main
-      ? "Score: the plain mean over these " + g.tasks.length + " tasks. A rank needs all of them, 3 runs each. The paper averages over groups of tasks instead, so its numbers differ. Doing nothing already scores 1.0 on TR02-SUPER-001."
+      ? "Score: the plain mean over these " + g.tasks.length + " tasks. A rank needs all of them, 3 runs each; it is 1 plus the number of systems that are clearly better, so equal ranks are normal. The paper averages over groups of tasks instead, so its numbers differ. Doing nothing already scores 1.0 on TR02-SUPER-001."
       : "These scores are means over different tasks: do not compare them with each other or with the main board. Open a row to see its tasks."));
     const list = el("div", "rows");
     rows.forEach(function (r) { list.append(rowEl(r, testData)); });

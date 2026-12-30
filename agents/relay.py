@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """relay.py: passes model calls from the sandbox to one provider and adds the key, so the contestant never sees it.
     RELAY_KEY=... relay.py --port 8124 --url https://api.example.com/v1/chat/completions --config configs/x.json --cap-usd 8 --spend spend.jsonl
-Loopback only, one model only, one address only. When the spending cap is reached it answers 402 and the run ends as an outside failure."""
+Loopback only, one model only, one address only. When the spending cap is reached it answers 402 and the run ends as `usage_limit`; it still counts.
+Set --cap-usd to the sum you may spend: it also stops a run that is under way."""
 import argparse, http.server, json, os, threading, time, urllib.error, urllib.request
 from pathlib import Path
 

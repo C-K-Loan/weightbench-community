@@ -45,6 +45,7 @@
           "flagged": {"type": "integer"},
           "infra": {"type": "integer"},
           "tuned": {"type": "boolean"},
+          "se_runs": {"type": ["number", "null"]},
           "harness_verified": {"type": "string", "enum": ["registered", "vendor", "declared"]},
           "system_sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"},
           "per_task": {"type": "object", "additionalProperties": {"type": "number"}},

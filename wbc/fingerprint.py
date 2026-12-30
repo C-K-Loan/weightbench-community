@@ -78,46 +78,50 @@ def served_models(run_dir: Path) -> set[str]:
     try:
         with open(run_dir / "transcript.jsonl", encoding="utf-8", errors="replace") as f:
             for line in f:
-                if '"served_model"' in line:
-                    call = json.loads(line).get("call")
-                    if isinstance(call, dict) and isinstance(call.get("served_model"), str):
+                if '"served_model"' not in line:
+                    continue
+                try:
+                    call = json.loads(line)["call"]
+                    if isinstance(call["served_model"], str):
                         out.add(call["served_model"])
-    except (OSError, ValueError, AttributeError, RecursionError):
+                except (ValueError, LookupError, TypeError, RecursionError):
+                    continue
+    except OSError:
         pass
     return out
 
 
-def verified(harness: dict, fp: dict) -> str:
-    """registered: code, config and added prompt are a released version in agents/registry.json. vendor: a built-in agent, known by
-    its version only. declared: the contributor's word."""
-    if harness.get("adapter") in ("claude", "codex"):
-        return "vendor"
+def verified(harness: dict, run_dir: Path) -> str:
+    """registered: code and added prompt are a released version in agents/registry.json, with any model and model settings, but the
+    released limits. vendor: Claude Code or Codex through the benchmark's own adapter, known by the version only. declared: the
+    contributor's word."""
+    name, adapter = harness.get("name"), harness.get("adapter")
+    if (name, adapter) in (("claude-code", "claude"), ("codex", "codex")):
+        return "declared" if "__cmd-" in run_dir.name else "vendor"
     try:
-        entry = json.loads(REGISTRY.read_text())[harness["name"]][harness["version"]]
-    except (OSError, KeyError, ValueError, TypeError):
+        entry = json.loads(REGISTRY.read_text())[name][harness["version"]]
+    except (OSError, LookupError, ValueError, TypeError):
         return "declared"
-    same = (fp.get("harness_code_sha256") == entry["harness_code_sha256"] and fp.get("system_prompt_sha256") == entry["system_prompt_sha256"]
-            and fp.get("harness_config_sha256") in entry["configs"].values())
-    return "registered" if same else "declared"
+    fp = of_run(run_dir)
+    if any(fp[k] != entry[k] for k in ("harness_code_sha256", "system_prompt_sha256")):
+        return "declared"
+    if fp["harness_config_sha256"] in entry["configs"].values():
+        return "registered"
+    config = (first_event(run_dir / "transcript.jsonl").get("harness") or {}).get("config")
+    limits = isinstance(config, dict) and (config.get("command_seconds"), config.get("output_chars")) == (120, 5000)
+    return "registered" if limits and config_echo_ok(run_dir) else "declared"
 
 
-def system_sha256(run: dict, *, released_sha: str, task_wall: float, task_feedback: dict) -> str:
-    """One id for the same system on every task: the full config, with what belongs to the task or the repeat taken out."""
-    from .axes import full_config
-    c = full_config(run)
-    c["config"] = dict(c["config"])
-    if c["prompt_sha256"] == released_sha:
-        c["prompt_sha256"] = "released"
-    if c["budget_wall_seconds"] == task_wall:
-        c["budget_wall_seconds"] = "task_default"
-    if c["config"].get("feedback_limit") == task_feedback:
-        c["config"]["feedback_limit"] = "task_default"
-    if c["config"].get("sampling_seed") in (run["seed"], "same_as_sample"):
-        c["config"]["sampling_seed"] = "sample"
-    fp = run.get("fingerprints") or {}
-    if fp.get("harness_code_sha256"):
-        c.pop("wrapper_commit", None)                              # the code itself says more than a commit
-    c["fingerprints"] = {k: fp.get(k) for k in HASHES}
+# What makes a system, for the board. Free words of the contributor that nothing can check (provider, wrapper_commit, parallel_runs)
+# are left out: a changed word must not make a new system.
+def system_sha256(run: dict, *, released_sha: str) -> str:
+    """One id for the same system on every task."""
+    cfg, fp = run["config"], run["fingerprints"]
+    c = {k: run[k] for k in ("model", "formation", "n_agents", "budget_turns", "budget_tokens", "budget_scope")}
+    c |= {"harness": run["harness"], "prompt": "released" if run["prompt_sha256"] == released_sha else run["prompt_sha256"],
+          "fingerprints": {k: fp[k] for k in HASHES}} | {k: cfg[k] for k in ("role_prompts_sha256", "prompt_additions", "team_topology", "team_messaging")}
+    if not fp["harness_config_sha256"]:                            # else the settings are in that hash
+        c |= {"reasoning_effort": run["reasoning_effort"]} | {k: cfg[k] for k in ("temperature", "top_p", "max_output_tokens", "system_prompt_sha256", "tools")}
     return canonical(c)
 
 

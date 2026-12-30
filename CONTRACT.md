@@ -69,8 +69,8 @@ submissions/<hf_user>/<submission_id>/
 | `budget_scope` ◆ | A | string | yes | `team` (one limit for all agents) or `per_agent` | `per_agent` is never `experiment` |
 | `config` ◆ | A | object | yes | the settings of section 2b | every key present |
 | `config_sha256` | A | string | yes | hash of the full config (section 2b) | recomputed. Same hash = same cell |
-| `fingerprints` | A | object | written by `pack` | SHA-256 of the harness code, its config, its added system prompt and the launch text, from the first line of the transcript. `null` for a harness that logs none (Claude Code, Codex): those are known by their version | must equal the transcript; the config shown there must have its hash; the launch text must be the benchmark's |
-| `system_sha256` | A | string | written by `pack` | the same system on every task: the full config without what belongs to the task or the repeat (task prompt, default limits, seed), plus `fingerprints` | recomputed. One per submission |
+| `fingerprints` | A | object | written by `pack` | SHA-256 of the harness code, its config, its added system prompt and the launch text, from the first line of the transcript. The hashes are `null` for a harness that logs none (Claude Code, Codex): those are known by their version | must equal the transcript; the config shown there must have its hash; the launch text must be the benchmark's |
+| `system_sha256` | A | string | written by `pack` | the same system on every task: model, harness, budget, prompts, `fingerprints` and, when no config hash is known, effort and model settings. Words nobody can check (provider, wrapper commit) are left out | recomputed. One per submission |
 | `agents` | A | array | yes | one entry per agent: `{"agent_id", "role", "model", "reasoning_effort", "turns_used", "tokens_used"}` | |
 | `submitted_candidate_id` | P | string or null | yes | `"c001"`; `null` when nothing was handed in | exists in `candidates.jsonl` |
 | `dev_sample_sha256` | P | string or null | yes | `null` here: these tasks give the agent no development score | |
@@ -187,7 +187,7 @@ The **system** is what a board row ranks: model + reasoning effort + harness nam
 | Sampling settings (temperature, top_p, sampling seed, output limit) of a `cmd` agent, recorded | `fixed`. They are part of the system: a custom agent has to choose them. Comparing two values of one is an `experiment` |
 | Same model in two harnesses, to compare the harnesses | `experiment`, the harness is the changed thing, both sides through the same sandbox |
 | Fewer tasks than 21 | `fixed`. The main board needs the 18 tasks with the paper's networks; with fewer the row is shown apart, without a rank |
-| 1 or 2 repeats instead of 3 | `fixed`. Shown hatched, with the wider interval, below the 3-repeat rows in case of a tie |
+| 1 or 2 repeats instead of 3 | `fixed`. Shown hatched, without a rank. With 1 repeat there is no interval |
 | Other sample numbers | `fixed` |
 | `exact_network: false` | `fixed`, left out of every mean that is compared with the paper |
 | `tuned_on_benchmark: true` | `fixed` or `experiment`, shown in its own list, never in the main ranking |
@@ -228,8 +228,8 @@ The **system** is what a board row ranks: model + reasoning effort + harness nam
 ## 8b. What the numbers mean
 - **Fingerprints are the contributor's word.** They show that a run claims published code and settings, exactly. Only running it again shows that this code made the run.
 - **Score:** plain mean over tasks. The paper takes the mean of its task groups and leaves `cmd` agents out, so its numbers differ.
-- **Rank:** approved, `fixed`, L3, all 18 main tasks, 3 runs each, not tuned on the benchmark, harness registered or built in. Submissions with the same `system_sha256` are put together. Rows are tied when the difference to the leader, task by task, could be luck.
-- **Interval:** draws tasks, then runs within a task. With one run per task there is none.
+- **Rank:** approved, `fixed`, L3, all 18 main tasks, 3 runs each, not tuned on the benchmark, harness registered or built in. Submissions of one author with the same `system_sha256` are put together, and a run counts once. Rank = 1 + the number of systems that are clearly better (95%, task by task, not less than the luck of repeated runs), so equal ranks are normal.
+- **Interval:** draws tasks, then runs within a task. With one run per task there is none, and none for rows put together from several submissions.
 - **Flagged runs count 0.** There is no review path yet, so they stay at 0; the raw score is in the dataset.
 - **Baseline for a later team test:** accepted `fixed` runs may serve, if the plan is dated before the first team run and nothing differs except `field_changed` and `follows_from`.
 

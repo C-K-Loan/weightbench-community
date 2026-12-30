@@ -205,6 +205,10 @@ def _run_partial(meta: dict, src: Path, dst: Path, run_id: str, submitter: str, 
     end = _last_event(src / "transcript.jsonl")
     if end.get("subtype") == "error_model_server":
         stop = "usage_limit" if end.get("stop_reason") == "usage_limit" else "network_error"
+    elif end.get("subtype") == "error_context":
+        stop = "other"
+    elif end.get("subtype") == "error_harness":
+        stop = "crash"
     infra_note = (meta.get("infra_runs") or {}).get(run_id)
     cfg_default = {
         "temperature": "not_settable", "top_p": "not_settable", "sampling_seed": "not_settable",
@@ -250,7 +254,7 @@ def _run_partial(meta: dict, src: Path, dst: Path, run_id: str, submitter: str, 
         run["usd"] = float(usage["total_cost_usd"])
     run["fingerprints"] = fingerprint.of_run(dst)
     run["config_sha256"] = config_sha256(run)
-    run["system_sha256"] = fingerprint.system_sha256(run, released_sha=facts["prompt"], task_wall=budget_wall, task_feedback=cfg_default["feedback_limit"])
+    run["system_sha256"] = fingerprint.system_sha256(run, released_sha=facts["prompt"])
     cands = _candidates(dst, run_id, result, _ledger_has_submission(src / "ledger.jsonl"))
     if cands:
         (dst / "candidates.jsonl").write_text("".join(json.dumps(c, sort_keys=True) + "\n" for c in cands))

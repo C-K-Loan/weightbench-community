@@ -19,7 +19,7 @@ About 130 lines of plain Python, no packages. One model, one tool (bash), one co
 bash ../weightbench-community/agents/run_task.sh TR05-DEAD-001 62 mistral-small-2603-high 8124
 ```
 
-The script gives every run a fresh home folder with only the four files the contestant may read, builds the task's network if it is missing, starts the benchmark with the fixed setup, and tells you when the agent did not start. `CONFIG` is a file name in `agents/configs/`, `PORT` is where your model listens.
+The script gives every run a fresh home folder with only the files the contestant may read, builds the task's network if it is missing, starts the benchmark with the fixed setup, and tells you when the agent did not start. `CONFIG` is a file name in `agents/configs/`, `PORT` is where your model listens.
 
 - **Where the files go:** a new folder in `/var/tmp`, not your own home folder. The benchmark's log keeps this path, the log becomes public, and it may not be edited. A harness of your own should live outside your home folder for the same reason.
 - **Local model:** serve it on `127.0.0.1` (vLLM, llama.cpp, Ollama; anything that speaks `/v1/chat/completions`) and use its port.
@@ -43,7 +43,7 @@ Rules for your own one:
 2. Reach the model only through `--allow-port` (this machine) or `--allow-host` (one address).
 3. Print one JSON event per line, in the format of `agents/events.py`, and use `--agent-transcript-format claude-stream-json`. A crash report in between breaks the log, and the run is then flagged.
 4. Always end with a `result` event. If the model server fails, say so there (`"subtype": "error_model_server"`). The run still counts with the score it has; only a run in which the agent never started is left out.
-5. First event: name, version, config and fingerprints, as in `loop_agent.py`. A harness that is not in our registry is shown without a rank until it is added: open an issue with the link to the code.
+5. First event: name, version, config and fingerprints, as in `loop_agent.py`. A harness whose code and added prompt are not in `agents/registry.json` is shown without a rank until they are added: open an issue with the link to the code. A new model config for a registered harness needs no entry, as long as it keeps `command_seconds` 120 and `output_chars` 5000.
 6. Publish the code and record its commit as `wrapper_commit`.
 7. Try one task first (`TR05-DEAD-001` takes under a minute) and read the transcript before you run the rest.
 
@@ -55,3 +55,4 @@ A fleet or team tool of your own is fine as a separate, marked row. It is not a 
 |---|---|
 | 1.0 | first version |
 | 1.1 | keeps the first step when it forgets, retries longer, logs times, retries, drops, the served model and why it stopped, tells the model its limits. A new system: do not mix its runs with 1.0 |
+| 1.2 | ends its log properly in every case, survives broken server answers, holds the time limit and memory with endless output and background jobs, forgets steps only when the text really is too long, keeps ``` inside a heredoc |

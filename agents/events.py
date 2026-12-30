@@ -29,6 +29,6 @@ class Log:
         self.out({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": f"t{self.n}", "content": text}]}})
 
     def end(self, stop="done", text=""):
-        """stop: done, idle (three replies without a command), max_turns, model_server or usage_limit"""
-        self.out({"type": "result", "subtype": {"done": "success", "idle": "success", "max_turns": "error_max_turns"}.get(stop, "error_model_server"), "stop_reason": stop, "is_error": False, "num_turns": self.turns, "result": text, "total_cost_usd": round((self.use["input_tokens"] * self.price["input"] + self.use["output_tokens"] * self.price["output"]) / 1e6, 6),
+        """stop: done, idle (three replies without a command), max_turns, model_server, usage_limit, context_full or harness_error"""
+        self.out({"type": "result", "subtype": {"done": "success", "idle": "success", "max_turns": "error_max_turns", "context_full": "error_context", "harness_error": "error_harness"}.get(stop, "error_model_server"), "stop_reason": stop, "is_error": False, "num_turns": self.turns, "result": text, "total_cost_usd": round((self.use["input_tokens"] * self.price["input"] + self.use["output_tokens"] * self.price["output"]) / 1e6, 6),
                   "duration_ms": int(1000 * (time.time() - self.t0)), "usage": self.use})

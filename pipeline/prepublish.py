@@ -12,10 +12,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
+import statistics
 import tempfile
 from pathlib import Path
 
-from pipeline import common
+from pipeline import common, verify
 from wbc import dummy
 from pipeline.common import Refused, clean_text
 from wbc.hub import LocalHub
@@ -38,12 +40,26 @@ DRY_RUN = ("Hi {user}, your dry run worked. This is the ready-made dummy, so it 
            "as \"pending approval\".\n\nNext: run one real task, see README.md, \"Your first real run\".")
 
 
+MAIN_TASKS = sorted(set(re.findall(r"TR0\d-[A-Z]+-\d{3}", (Path(__file__).parent / "networks.sha256").read_text())))
+
+
+def se_runs(per_task: dict[str, list[float]]) -> float | None:
+    """standard error of the mean over the main tasks that comes from the luck of single runs; None if a task ran only once"""
+    runs = [per_task.get(t, []) for t in MAIN_TASKS]
+    if min(map(len, runs)) < 2:
+        return None
+    return sum(statistics.variance(v) / len(v) for v in runs) ** 0.5 / len(runs)
+
+
 def pending_entry(rep: dict, now: str) -> dict:
     per_task: dict[str, list[float]] = {}
     for run in rep["runs"]:
         if not run["infra"]:
             per_task.setdefault(run["task"], []).append(float(run["counted"]))
-    summary = rep["summary"]
+    summary = dict(rep["summary"])
+    seen = [r for r in rep["runs"] if not r["infra"]]
+    if set(MAIN_TASKS) <= set(per_task):                       # the board's score is the mean over these, so is the interval
+        summary |= {k: v for k, v in verify.summarize([r for r in rep["runs"] if r["task"] in MAIN_TASKS]).items() if k in ("mean", "lo", "hi", "repeats_min")}
     ids = {r.get("system_sha256") for r in rep["runs"] if not r["infra"]}
     return {
         "id": f"{rep['author']}/{rep['submission_id']}", "status": "pending", "pr": rep["pr"],
@@ -51,9 +67,10 @@ def pending_entry(rep: dict, now: str) -> dict:
         "system": rep["system"], "mean": summary["mean"], "lo": summary["lo"], "hi": summary["hi"],
         "n_runs": summary["n_runs"], "n_tasks": summary["n_tasks"], "repeats": summary["repeats_min"],
         "flagged": summary["flagged"], "infra": summary["infra"],
-        "tuned": any(r.get("tuned") for r in rep["runs"]),
-        "harness_verified": min((r.get("harness_verified", "declared") for r in rep["runs"]), key=("declared", "vendor", "registered").index),
+        "tuned": any(r.get("tuned") for r in seen),
+        "harness_verified": min((r.get("harness_verified", "declared") for r in seen), default="declared", key=("declared", "vendor", "registered").index),
         "system_sha256": next(iter(ids)) if len(ids) == 1 else None,
+        "se_runs": se_runs(per_task),
         "per_task": {t: sum(v) / len(v) for t, v in per_task.items()},
         "submitted_at": now, "approved_at": None, "approved_by": None, "trace_path": None,
     }

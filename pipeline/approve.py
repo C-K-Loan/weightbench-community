@@ -45,7 +45,13 @@ def index_row(run: dict, rep: dict, sub: Path, rel_root: str, now: str) -> dict:
             "system_sha256": run.get("system_sha256"), "harness_verified": run.get("harness_verified", "declared"),
             **{k: v for k, v in (meta.get("fingerprints") or {}).items() if k.endswith("sha256")},
             "kind": rep["kind"], "sample": int(run["run_id"].rsplit("__r", 1)[1]), "config_sha256": meta.get("config_sha256"), "prompt_sha256": meta.get("prompt_sha256"),
-            "author": rep["author"], "submission": rep["submission_id"], "accepted_at": now, "path": f"{rel_root}/runs/{run['run_id']}"}
+            "author": rep["author"], "submission": rep["submission_id"], "transcript_sha256": run["files"].get("transcript.jsonl"), "accepted_at": now, "path": f"{rel_root}/runs/{run['run_id']}"}
+
+
+def run_keys(row: dict) -> list[tuple]:
+    """what makes a run the same run: its transcript, or the same system, task and sample number by the same author"""
+    return ([("log", row["transcript_sha256"])] if row.get("transcript_sha256") else []) + (
+        [("run", row["author"], row["system_sha256"], row["task"], row["sample"])] if row.get("system_sha256") else [])
 
 
 def approve(hub, pr: int, by: str, *, own_runs: bool, tmp_dir: Path, now: str | None = None) -> dict:
@@ -95,6 +101,11 @@ def approve(hub, pr: int, by: str, *, own_runs: bool, tmp_dir: Path, now: str | 
     index = tmp_dir / "index.jsonl"  # the table of the dataset: one row per run
     rows = [line for line in (hub.read("runs", "index.jsonl") or b"").splitlines() if line.strip()]
     rows = [line for line in rows if not json.loads(line)["path"].startswith(rel_root + "/")]  # a second try replaces its own rows
+    seen = {k: r["path"] for r in map(json.loads, rows) for k in run_keys(r)}
+    for run in rep["runs"]:
+        again = [] if run["infra"] else [seen[k] for k in run_keys(index_row(run, rep, sub, rel_root, now)) if k in seen]
+        if again:
+            raise Refused(f"run {run['run_id']} is already in the dataset: {again[0]}")
     index.write_bytes(b"".join(line + b"\n" for line in rows) + b"".join(
         json.dumps(index_row(run, rep, sub, rel_root, now), sort_keys=True).encode() + b"\n" for run in rep["runs"]))
     hub.commit("runs", {**files, "index.jsonl": index}, f"approve {entry_id} (pull request {pr})")

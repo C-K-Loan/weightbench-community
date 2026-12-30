@@ -59,3 +59,40 @@ def test_the_task_is_never_forgotten():
     while la.drop(msgs, 3, L(), ""):
         pass
     assert len(msgs) >= 6 and msgs[2]["content"] == "2" and msgs[-1]["content"] == "19" and msgs[3]["content"].count("removed") == 1
+
+
+def agent():
+    sys.path.insert(0, str(Path(__file__).parent.parent / "agents"))
+    import loop_agent
+    return loop_agent
+
+
+def test_shell_holds_its_limits():
+    import resource, time
+    la = agent()
+    t = time.time(); out = la.shell("yes", 1)
+    assert "stopped after 1 s" in out and len(out) < 3 * la.CAP and resource.getrusage(resource.RUSAGE_SELF).ru_maxrss < 400_000
+    la.shell("setsid sleep 7", 1)   # leaves the group; the turn must still end
+    out = la.shell("sleep 7.31 & echo hi", 5); assert out == "hi\n"
+    assert time.time() - t < 4 and subprocess.run(["pgrep", "-fx", "sleep 7.31"]).returncode == 1
+    assert la.shell("seq 1 60000", 5).endswith("60000\n") and la.shell("exec >&- 2>&-; exit 3", 5) == "(no output, exit 3)"
+
+
+def test_first_block():
+    f = agent().first_block
+    assert f("a\n```bash\nls\n```\nOutput:\n```\nx\n```") == ("a", "ls\n", False)
+    cmd = "cat > n.md <<'EOF'\nuse\n```python\n1\n```\nEOF\n"
+    assert f(f"```bash\n{cmd}```") == ("", cmd, False)
+    assert f("```bash\nls\n```\n```bash\npwd\n```")[1:] == ("ls\n", True) and f("```bash\nls") is None and f("DONE") is None
+
+
+def test_only_real_length_errors_drop_history():
+    r = agent().TOO_LONG
+    assert not r.search("max_tokens must not exceed 4096") and not r.search("random_seed is not allowed in this context")
+    for text in ("This model's maximum context length is 32768 tokens", "the request exceeds the available context size", "Prompt is too long"):
+        assert r.search(text)
+
+
+def test_all_configs_keep_the_limits_the_prompt_names():
+    for p in (Path(__file__).parent.parent / "agents/configs").glob("*.json"):
+        c = json.loads(p.read_text()); assert (c["command_seconds"], c["output_chars"]) == (120, 5000)
