@@ -1,0 +1,95 @@
+# Checks one submission. Started by pipeline/gh_run.py on the maintainer's machine, which has already fetched the files.
+# This job has no secret and no Hugging Face login: it reads this repo, checks, and leaves a report. Publishing happens elsewhere.
+# Every action is pinned by its full commit SHA.
+name: verify
+run-name: "verify pr ${{ inputs.pr }} ${{ inputs.sha }}"
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "pull request number in the inbox"
+        required: true
+        type: string
+      sha:
+        description: "commit sha of the pull request"
+        required: true
+        type: string
+      author:
+        description: "pull request author (Hugging Face user name)"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: verify-pr-${{ inputs.pr }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read  # only to read this private repo and its release files
+    env:
+      PR: ${{ inputs.pr }}
+      SHA: ${{ inputs.sha }}
+      AUTHOR: ${{ inputs.author }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
+      - name: checkout the benchmark at the registered commit (read only, never modified)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          repository: "${{ vars.BENCH_REPO }}"
+          ref: 8b6c71790a189a5f3482e10f3c270d0d74dd2723
+          path: bench
+          persist-credentials: false
+      - name: start networks, kept in the cache between runs
+        id: networks
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
+        with:
+          path: networks
+          key: networks-${{ hashFiles('pipeline/networks.sha256') }}
+      - name: get the start networks once
+        if: steps.networks.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download networks --repo "$GITHUB_REPOSITORY" --pattern networks.tar.gz --dir "$RUNNER_TEMP"
+          mkdir -p networks
+          tar -xzf "$RUNNER_TEMP/networks.tar.gz" -C networks --no-same-owner
+      - name: every start network must match the list in this repo
+        run: python3 -m pipeline.networks check networks
+      - name: get the fetched submission
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$PR" =~ ^[0-9]{1,6}$ && "$SHA" =~ ^[0-9a-f]{40,64}$ ]]
+          gh release download "intake-$PR-${SHA:0:12}" --repo "$GITHUB_REPOSITORY" --pattern submission.tar.gz --dir "$RUNNER_TEMP"
+          mkdir -p "$RUNNER_TEMP/in"
+          tar -xzf "$RUNNER_TEMP/submission.tar.gz" -C "$RUNNER_TEMP/in" --no-same-owner
+      - name: tools for the sandbox (outside it; no submission code runs here)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0  # Ubuntu 24.04 blocks bubblewrap otherwise
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -c bench/constraints.txt torch --index-url https://download.pytorch.org/whl/cpu  # the small build, no GPU parts
+          "$RUNNER_TEMP/venv/bin/pip" install -c bench/constraints.txt -r bench/requirements.txt
+      - name: verify inside the sandbox (no network, empty environment, read-only inputs)
+        env:
+          PYTHON: ${{ runner.temp }}/venv/bin/python
+          SANDBOX_TIMEOUT: "900"
+          SANDBOX_MEM_MB: "8192"
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          bash pipeline/sandbox.sh --in "$RUNNER_TEMP/in" --bench bench \
+            --artifacts networks --out "$RUNNER_TEMP/out" \
+            --pr "$PR" --sha "$SHA" --author "$AUTHOR"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: report
+          path: ${{ runner.temp }}/out/report.json
+          retention-days: 7

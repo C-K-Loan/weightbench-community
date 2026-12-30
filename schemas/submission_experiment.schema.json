@@ -1,0 +1,105 @@
+{
+  "$comment": "experiment.json, contract section 4. values and follows_from are checked in code (counts and order).",
+  "type": "object",
+  "required": [
+    "experiment",
+    "question",
+    "axis_changed",
+    "field_changed",
+    "values",
+    "held_fixed",
+    "follows_from",
+    "tasks",
+    "runs_per_task_and_value",
+    "main_number",
+    "wrong_if",
+    "planned_at",
+    "notes"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "experiment": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]{3,40}$"
+    },
+    "question": {
+      "type": "string",
+      "maxLength": 400
+    },
+    "axis_changed": {
+      "type": "string",
+      "enum": [
+        "B",
+        "C",
+        "D",
+        "F",
+        "G",
+        "M",
+        "model_settings"
+      ]
+    },
+    "field_changed": {
+      "type": "string",
+      "pattern": "^(config\\.[a-z_]+|[a-z_]+)$"
+    },
+    "values": {
+      "type": "array"
+    },
+    "held_fixed": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[A-M]$"
+      }
+    },
+    "follows_from": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "field",
+          "axis"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "axis": {
+            "type": "string",
+            "pattern": "^[A-M]$"
+          }
+        }
+      }
+    },
+    "tasks": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^TR0[1-5]-[A-Z0-9]+-[0-9]{3}$"
+      }
+    },
+    "runs_per_task_and_value": {
+      "type": "integer"
+    },
+    "main_number": {
+      "type": "string",
+      "maxLength": 300
+    },
+    "wrong_if": {
+      "type": "string",
+      "maxLength": 300
+    },
+    "planned_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 300
+      }
+    }
+  }
+}

@@ -1,0 +1,28 @@
+"""Prints Claude-style JSON events, the format the benchmark's audit and our trace viewer read."""
+import json, time
+
+
+class Log:
+    def __init__(self, model, name):
+        self.t0, self.n, self.turns, self.use, self.model = time.time(), 0, 0, {"input_tokens": 0, "output_tokens": 0}, model
+        self.out({"type": "system", "subtype": "init", "model": model, "tools": ["Bash"], "agent": name})
+
+    def out(self, e):
+        print(json.dumps(e), flush=True)
+
+    def say(self, text="", command=None, usage=None):
+        self.turns += 1
+        for k in self.use:
+            self.use[k] += int((usage or {}).get(k) or 0)
+        c = [{"type": "text", "text": text}] if text else []
+        if command is not None:
+            self.n += 1
+            c.append({"type": "tool_use", "id": f"t{self.n}", "name": "Bash", "input": {"command": command}})
+        self.out({"type": "assistant", "message": {"role": "assistant", "model": self.model, "content": c, "usage": usage or {}}})
+
+    def result(self, text):
+        self.out({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": f"t{self.n}", "content": text}]}})
+
+    def end(self, subtype="success", text=""):
+        self.out({"type": "result", "subtype": subtype, "is_error": False, "num_turns": self.turns, "result": text, "total_cost_usd": 0.0,
+                  "duration_ms": int(1000 * (time.time() - self.t0)), "usage": self.use})

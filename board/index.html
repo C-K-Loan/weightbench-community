@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>WeightBench Community Runs</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script src="arch.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the board</a>
+<header class="bar">
+  <span class="brand">WeightBench</span>
+  <span class="grow"></span>
+  <button id="theme" type="button" aria-label="Switch between light and dark" title="Light or dark"></button>
+</header>
+<main id="main">
+  <section class="hero">
+    <h1>WeightBench Community Runs</h1>
+    <p class="sub"><span class="chip ok">unofficial</span> <span id="status" role="status">Loading...</span></p>
+  </section>
+
+  <div id="banner" class="banner" role="status" hidden>TEST DATA, not real results</div>
+
+  <nav class="filters" id="filters" aria-label="Show rows">
+    <button type="button" data-f="all" aria-pressed="true">all</button>
+    <button type="button" data-f="ranked" aria-pressed="false">ranked</button>
+    <button type="button" data-f="pending" aria-pressed="false">pending</button>
+  </nav>
+
+  <div id="groups"></div>
+
+  <section class="card changes">
+    <h3>What changed</h3>
+    <ul id="changes" class="dots"></ul>
+  </section>
+</main>
+<footer>Static page. Reloads data/board.json every 60 s.</footer>
+</body>
+</html>

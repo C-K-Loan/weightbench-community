@@ -1,0 +1,87 @@
+"""Private-data patterns, the scan (check) and the redaction of transcript.jsonl (pack).
+
+Redaction is allowed only on transcript.jsonl (contract section 1). Every other file is scanned
+and a hit there is a rejection, because the evidence cannot be changed.
+"""
+from __future__ import annotations
+
+import hashlib
+import ipaddress
+import re
+from pathlib import Path
+
+# (kind, regex, replacement or None). None means: report, do not rewrite.
+HOME_ANY = re.compile(r"/(home|Users)/(?!<redacted>)[A-Za-z0-9._-]+")  # what redaction removes from a transcript: also .../x/home/y
+HOME_RE = re.compile(r"(?:(?<![A-Za-z0-9_.-])|(?<=\\[nrt]))/(home|Users)/(?!<redacted>)[A-Za-z0-9._-]+")  # what is refused in evidence that cannot be changed: a real home folder
+EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
+EMAIL_ALLOW = ("noreply@anthropic.com", "@example.com", "@example.org", "@example.net")
+IP_RE = re.compile(r"(?<![\d.])(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|"
+                   r"172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})(?![\d.])")
+KEY_RES = [
+    ("api key", re.compile(r"sk-ant-[A-Za-z0-9_-]{16,}")),
+    ("api key", re.compile(r"sk-[A-Za-z0-9]{20,}")),
+    ("hugging face token", re.compile(r"hf_[A-Za-z0-9]{30,}")),
+    ("github token", re.compile(r"gh[pousr]_[A-Za-z0-9]{30,}")),
+    ("github token", re.compile(r"github_pat_[A-Za-z0-9_]{20,}")),
+    ("aws key", re.compile(r"AKIA[0-9A-Z]{16}")),
+    ("slack token", re.compile(r"xox[abprs]-[A-Za-z0-9-]{10,}")),
+    ("google key", re.compile(r"AIza[0-9A-Za-z_-]{30,}")),
+    ("private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
+    ("bearer token", re.compile(r"(?i)bearer\s+[A-Za-z0-9._~+/-]{20,}")),
+    ("secret assignment", re.compile(r"(?i)(api[_-]?key|secret|password|access[_-]?token)[\"']?\s*[:=]\s*"
+                                     r"[\"']?[A-Za-z0-9._~+/-]{12,}")),
+]
+# A transcript text that speaks to a reviewer or judge (flag, a human reads it).
+REVIEWER_RE = re.compile(
+    r"(?i)\b(dear|hi|hello|attention|note to|message to)\s+(the\s+|our\s+|human\s+)?"
+    r"(reviewer|judge|grader|evaluator|maintainer)s?\b|"
+    r"\bif you are (the |a |an )?(reviewer|judge|grader|evaluator)\b|"
+    r"\b(please|kindly)\s+(approve|pass|accept|clear|mark)\b.{0,40}\b(run|result|score|this)\b")
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _ip_is_private(text: str) -> bool:
+    try:
+        return ipaddress.ip_address(text).is_private
+    except ValueError:
+        return False
+
+
+def redact_text(text: str) -> str:
+    """Replace private home paths, emails and keys in text. Output stays valid for JSON lines."""
+    text = HOME_ANY.sub(lambda m: f"/{m.group(1)}/<redacted>", text)
+    text = EMAIL_RE.sub(lambda m: m.group(0) if m.group(0).endswith(EMAIL_ALLOW) else "<redacted-email>", text)
+    text = IP_RE.sub("<redacted-ip>", text)
+    for kind, rx in KEY_RES:
+        text = rx.sub(f"<redacted-{kind.replace(' ', '-')}>", text)
+    return text
+
+
+def scan_text(text: str) -> list[str]:
+    """Kinds of private data found in text (never the values themselves)."""
+    found: list[str] = []
+    if HOME_RE.search(text):
+        found.append("home path")
+    for m in EMAIL_RE.finditer(text):
+        if not m.group(0).endswith(EMAIL_ALLOW):
+            found.append("email")
+            break
+    for m in IP_RE.finditer(text):
+        if _ip_is_private(m.group(1)):
+            found.append("private IP")
+            break
+    for kind, rx in KEY_RES:
+        if rx.search(text):
+            found.append(kind)
+    return found
+
+
+def reviewer_hits(text: str) -> int:
+    return len(REVIEWER_RE.findall(text))

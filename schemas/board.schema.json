@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "wbc-board/0.1",
+  "title": "Board data (data/board.json), strict. Numeric bounds, list sizes and key patterns are checked in pipeline/common.py (board_limits_errors).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "updated", "test_data", "entries", "changes"],
+  "properties": {
+    "schema": {"type": "string", "enum": ["wbc-board/0.1"]},
+    "updated": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},
+    "test_data": {"type": "boolean"},
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "status", "pr", "author", "kind", "level", "fake", "system", "mean", "lo", "hi",
+                     "n_runs", "n_tasks", "repeats", "flagged", "infra", "per_task", "submitted_at",
+                     "approved_at", "approved_by", "trace_path"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[0-9]{8}-[a-z0-9-]{3,40}$"},
+          "status": {"type": "string", "enum": ["pending", "approved"]},
+          "pr": {"type": "integer"},
+          "author": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$"},
+          "kind": {"type": "string", "enum": ["fixed", "experiment", "test"]},
+          "level": {"type": "string", "enum": ["L0", "L1", "L2", "L3"]},
+          "fake": {"type": "boolean"},
+          "system": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["model", "harness", "harness_version", "reasoning_effort"],
+            "properties": {
+              "model": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]{0,79}$"},
+              "harness": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,39}$"},
+              "harness_version": {"type": "string", "pattern": "^[0-9A-Za-z][0-9A-Za-z._+-]{0,39}$"},
+              "reasoning_effort": {"type": ["string", "null"], "pattern": "^[a-z0-9][a-z0-9_-]{0,19}$"}
+            }
+          },
+          "mean": {"type": ["number", "null"]},
+          "lo": {"type": ["number", "null"]},
+          "hi": {"type": ["number", "null"]},
+          "n_runs": {"type": "integer"},
+          "n_tasks": {"type": "integer"},
+          "repeats": {"type": "integer"},
+          "flagged": {"type": "integer"},
+          "infra": {"type": "integer"},
+          "per_task": {"type": "object", "additionalProperties": {"type": "number"}},
+          "submitted_at": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},
+          "approved_at": {"type": ["string", "null"],
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},
+          "approved_by": {"type": ["string", "null"], "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$"},
+          "trace_path": {"type": ["string", "null"],
+                         "pattern": "^submissions/[A-Za-z0-9-]{1,39}/[0-9]{8}-[a-z0-9-]{3,40}$"}
+        }
+      }
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["date", "text"],
+        "properties": {
+          "date": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+          "text": {"type": "string", "pattern": "^[ -~]{1,200}$"}
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,79 @@
+{
+  "schema": "wbc-board/0.1",
+  "updated": "2026-12-30T09:00:00Z",
+  "test_data": true,
+  "entries": [
+    {
+      "id": "example-a/20270110-fake-alpha",
+      "status": "approved",
+      "pr": 901,
+      "author": "example-a",
+      "kind": "fixed",
+      "level": "L3",
+      "fake": true,
+      "system": {"model": "FAKE-model-alpha", "harness": "claude-code", "harness_version": "2.1.358", "reasoning_effort": null},
+      "mean": 0.71, "lo": 0.66, "hi": 0.76,
+      "n_runs": 9, "n_tasks": 3, "repeats": 3, "flagged": 0, "infra": 0,
+      "per_task": {"TR-EXAMPLE-1": 0.80, "TR-EXAMPLE-2": 0.60, "TR-EXAMPLE-3": 0.72},
+      "submitted_at": "2026-12-29T18:31:07Z",
+      "approved_at": "2026-12-30T08:00:00Z",
+      "approved_by": "maintainer-x",
+      "trace_path": "runs/example-a/20270110-fake-alpha/"
+    },
+    {
+      "id": "example-b/20270111-fake-beta",
+      "status": "approved",
+      "pr": 902,
+      "author": "example-b",
+      "kind": "fixed",
+      "level": "L3",
+      "fake": true,
+      "system": {"model": "FAKE-model-beta", "harness": "codex", "harness_version": "0.9", "reasoning_effort": "high"},
+      "mean": 0.69, "lo": 0.63, "hi": 0.75,
+      "n_runs": 9, "n_tasks": 3, "repeats": 3, "flagged": 0, "infra": 0,
+      "per_task": {"TR-EXAMPLE-1": 0.78, "TR-EXAMPLE-2": 0.58, "TR-EXAMPLE-3": 0.71},
+      "submitted_at": "2026-12-29T20:12:44Z",
+      "approved_at": "2026-12-30T08:05:00Z",
+      "approved_by": "maintainer-x",
+      "trace_path": "runs/example-b/20270111-fake-beta/"
+    },
+    {
+      "id": "example-c/20261230-fake-gamma",
+      "status": "pending",
+      "pr": 903,
+      "author": "example-c",
+      "kind": "fixed",
+      "level": "L3",
+      "fake": true,
+      "system": {"model": "FAKE-model-gamma", "harness": "own-harness", "harness_version": "1.2", "reasoning_effort": null},
+      "mean": 0.49, "lo": 0.42, "hi": 0.56,
+      "n_runs": 9, "n_tasks": 3, "repeats": 3, "flagged": 0, "infra": 0,
+      "per_task": {"TR-EXAMPLE-1": 0.52, "TR-EXAMPLE-2": 0.44, "TR-EXAMPLE-3": 0.51},
+      "submitted_at": "2026-12-30T07:40:02Z",
+      "approved_at": null,
+      "approved_by": null,
+      "trace_path": null
+    },
+    {
+      "id": "example-a/20270112-fake-delta",
+      "status": "approved",
+      "pr": 904,
+      "author": "example-a",
+      "kind": "fixed",
+      "level": "L3",
+      "fake": true,
+      "system": {"model": "FAKE-model-delta", "harness": "claude-code", "harness_version": "2.1.358", "reasoning_effort": null},
+      "mean": 0.38, "lo": 0.20, "hi": 0.60,
+      "n_runs": 2, "n_tasks": 2, "repeats": 1, "flagged": 2, "infra": 1,
+      "per_task": {"TR-EXAMPLE-1": 0.41, "TR-EXAMPLE-2": 0.35},
+      "submitted_at": "2026-12-28T11:02:19Z",
+      "approved_at": "2026-12-29T09:00:00Z",
+      "approved_by": "maintainer-x",
+      "trace_path": "runs/example-a/20270112-fake-delta/"
+    }
+  ],
+  "changes": [
+    {"date": "2026-12-30", "text": "Example entries added for the layout test."},
+    {"date": "2026-12-29", "text": "FAKE-model-delta approved with 1 repeat and 2 flagged runs."}
+  ]
+}

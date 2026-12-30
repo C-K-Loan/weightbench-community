@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "wbc-report/0.1",
+  "title": "Verifier report for one submission (pipeline output, strict). Numeric bounds, list sizes and file-name patterns are checked in pipeline/common.py (report_limits_errors).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "verifier_version", "benchmark_commit", "pr", "sha", "author", "submission_id",
+               "kind", "fake", "verdict", "level", "system", "checks", "runs", "summary"],
+  "properties": {
+    "schema": {"type": "string", "enum": ["wbc-report/0.1"]},
+    "verifier_version": {"type": "string", "pattern": "^[0-9A-Za-z._+-]{1,32}$"},
+    "benchmark_commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "pr": {"type": "integer"},
+    "sha": {"type": "string", "pattern": "^[0-9a-f]{40,64}$"},
+    "author": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$"},
+    "submission_id": {"type": "string", "pattern": "^[0-9]{8}-[a-z0-9-]{3,40}$"},
+    "kind": {"type": "string", "enum": ["fixed", "experiment", "test"]},
+    "fake": {"type": "boolean"},
+    "verdict": {"type": "string", "enum": ["pass", "reject", "incomplete"]},
+    "level": {"type": "string", "enum": ["L0", "L1", "L2", "L3"]},
+    "system": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["model", "harness", "harness_version", "reasoning_effort"],
+      "properties": {
+        "model": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]{0,79}$"},
+        "harness": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,39}$"},
+        "harness_version": {"type": "string", "pattern": "^[0-9A-Za-z][0-9A-Za-z._+-]{0,39}$"},
+        "reasoning_effort": {"type": ["string", "null"], "pattern": "^[a-z0-9][a-z0-9_-]{0,19}$"}
+      }
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "status", "note"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"},
+          "status": {"type": "string", "enum": ["pass", "fail", "flag", "skip"]},
+          "note": {"type": "string", "pattern": "^[ -~]{0,300}$"}
+        }
+      }
+    },
+    "runs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["run_id", "task", "sample", "score_ours", "score_claimed", "counted", "valid", "quarantined",
+                     "flags", "level", "output_tokens", "wall_s", "infra", "files"],
+        "properties": {
+          "run_id": {"type": "string", "pattern": "^[A-Za-z0-9._:+-]{1,160}$"},
+          "task": {"type": "string", "pattern": "^TR0[1-5]-[A-Z0-9]{2,12}-[0-9]{3}$"},
+          "sample": {"type": "integer"},
+          "score_ours": {"type": ["number", "null"]},
+          "score_claimed": {"type": ["number", "null"]},
+          "counted": {"type": "number"},
+          "valid": {"type": "boolean"},
+          "quarantined": {"type": "boolean"},
+          "flags": {"type": "array", "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,39}$"}},
+          "level": {"type": ["integer", "null"]},
+          "output_tokens": {"type": ["integer", "null"]},
+          "wall_s": {"type": ["number", "null"]},
+          "infra": {"type": "boolean"},
+          "files": {
+            "type": "object",
+            "additionalProperties": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+          }
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["n_runs", "n_tasks", "repeats_min", "mean", "lo", "hi", "flagged", "infra"],
+      "properties": {
+        "n_runs": {"type": "integer"},
+        "n_tasks": {"type": "integer"},
+        "repeats_min": {"type": "integer"},
+        "mean": {"type": ["number", "null"]},
+        "lo": {"type": ["number", "null"]},
+        "hi": {"type": ["number", "null"]},
+        "flagged": {"type": "integer"},
+        "infra": {"type": "integer"}
+      }
+    }
+  }
+}

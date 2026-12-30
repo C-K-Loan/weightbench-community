@@ -1,0 +1,103 @@
+"""Turn one verifier report into a board entry, or a comment. Never opens a submitted file.
+
+    python -m pipeline.prepublish --hub hf:OWNER|local:DIR --report report.json
+
+verdict pass: one entry with status pending is added (or the pending entry with the same id is replaced) in
+results:board.json and board:data/board.json. The report itself is kept at results:reports/<pr>.json for approve.py.
+verdict reject or incomplete: a comment on the pull request only.
+A report that fails the strict schema, or does not belong to the open pull request at its sha, is refused (exit 2).
+An approved entry is never replaced here.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import tempfile
+from pathlib import Path
+
+from pipeline import common
+from pipeline.common import Refused, clean_text
+
+
+def open_pr_at(hub, pr: int, sha: str, author: str) -> None:
+    """The report must be for the open pull request, at the commit it was verified at."""
+    meta = next((p for p in hub.list_prs(common.INBOX) if p["num"] == pr), None)
+    if meta is None or meta["status"] != "open":
+        raise Refused(f"pull request {pr} is not open")
+    if meta["sha"] != sha:
+        raise Refused("report is for an older commit of the pull request")
+    if meta["author"] != author:
+        raise Refused("report author differs from the pull request author")
+
+
+def pending_entry(rep: dict, now: str) -> dict:
+    per_task: dict[str, list[float]] = {}
+    for run in rep["runs"]:
+        if not run["infra"]:
+            per_task.setdefault(run["task"], []).append(float(run["counted"]))
+    summary = rep["summary"]
+    return {
+        "id": f"{rep['author']}/{rep['submission_id']}", "status": "pending", "pr": rep["pr"],
+        "author": rep["author"], "kind": rep["kind"], "level": rep["level"], "fake": rep["fake"],
+        "system": rep["system"], "mean": summary["mean"], "lo": summary["lo"], "hi": summary["hi"],
+        "n_runs": summary["n_runs"], "n_tasks": summary["n_tasks"], "repeats": summary["repeats_min"],
+        "flagged": summary["flagged"], "infra": summary["infra"],
+        "per_task": {t: sum(v) / len(v) for t, v in per_task.items()},
+        "submitted_at": now, "approved_at": None, "approved_by": None, "trace_path": None,
+    }
+
+
+def comment_text(rep: dict) -> str:
+    lines = [f"verdict {rep['verdict']} at {rep['sha'][:12]} (pipeline {rep['verifier_version']})"]
+    for c in rep["checks"]:
+        if c["status"] in ("fail", "flag"):
+            lines.append(f"{c['status']} {c['id']}: {c['note']}")
+    return clean_text("\n".join(lines), 4000)
+
+
+def prepublish(hub, report_path: Path, tmp_dir: Path, now: str | None = None) -> dict:
+    now = now or common.utc_now()
+    rep = common.read_json_file(report_path, limit=2 * 1024 * 1024)
+    errors = common.schema_errors(rep, "report.schema.json") + common.report_limits_errors(rep)
+    if errors:
+        raise Refused("report fails the strict schema: " + clean_text(errors[0], 200))
+    open_pr_at(hub, rep["pr"], rep["sha"], rep["author"])
+    if rep["verdict"] in ("reject", "incomplete"):
+        hub.comment(common.INBOX, rep["pr"], comment_text(rep))
+        return {"action": "comment", "verdict": rep["verdict"], "pr": rep["pr"]}
+    if rep["verdict"] != "pass":
+        raise Refused("unknown verdict")
+    if not rep["runs"]:
+        raise Refused("a pass without runs is not published")
+    board = common.read_board(hub)
+    entry_id = f"{rep['author']}/{rep['submission_id']}"
+    old = [e for e in board["entries"] if e["id"] == entry_id]
+    if any(e["status"] == "approved" for e in old):
+        raise Refused("an approved entry with this id exists; it is not replaced here")
+    board["entries"] = [e for e in board["entries"] if e["id"] != entry_id] + [pending_entry(rep, now)]
+    common.add_change(board, f"pending approval: {entry_id}, {len(rep['runs'])} runs, {rep['kind']}")
+    board["updated"] = now
+    hub.commit(common.BOARD_REPO, {f"reports/{rep['pr']}.json": report_path},
+               f"report for pull request {rep['pr']} at {rep['sha'][:12]}")
+    common.write_board(hub, board, f"pending: {entry_id}", tmp_dir)
+    return {"action": "pending", "id": entry_id, "pr": rep["pr"], "n_runs": len(rep["runs"])}
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--hub", required=True)
+    ap.add_argument("--report", required=True)
+    a = ap.parse_args(argv)
+    try:
+        hub = common.make_hub(a.hub)
+        with tempfile.TemporaryDirectory(prefix="wbc-prepublish-") as tmp:
+            result = prepublish(hub, Path(a.report), Path(tmp))
+    except Refused as e:
+        print(json.dumps({"status": "refused", "note": str(e)}))
+        return common.EXIT_REFUSED
+    print(json.dumps({"status": "ok", **result}, sort_keys=True))
+    return common.EXIT_OK
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

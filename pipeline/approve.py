@@ -1,0 +1,152 @@
+"""A maintainer approves or rejects a pending submission. Runs by hand (workflow_dispatch) with a human's approval.
+
+    python -m pipeline.approve --hub hf:OWNER|local:DIR --pr N --by NAME [--own-runs]
+    python -m pipeline.approve --hub hf:OWNER|local:DIR --pr N --by NAME --reject "REASON"
+
+approve: the report stored for the pull request must be a pass at the pull request's current commit. The commit
+is downloaded again, and every file of every run folder is hashed and compared with the report. Only then the
+submission folder is copied to runs:submissions/<user>/<id>/, and the board entry becomes approved with its
+trace_path. The author cannot approve their own submission unless --own-runs is given; that is recorded in
+the board's changes.
+reject: the pending entry is removed, a line goes into changes, the pull request is commented and closed.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import tempfile
+from pathlib import Path
+
+from pipeline import common, fetch
+from pipeline.common import Refused, clean_text
+
+
+def _meta(hub, pr: int) -> dict:
+    meta = next((p for p in hub.list_prs(common.INBOX) if p["num"] == pr), None)
+    if meta is None:
+        raise Refused(f"no pull request {pr}")
+    return meta
+
+
+def _tree_hashes(root: Path) -> dict[str, str]:
+    out = {}
+    for path in sorted(root.rglob("*")):
+        if path.is_symlink():
+            raise Refused("link in the downloaded submission")
+        if path.is_file():
+            out[path.relative_to(root).as_posix()] = common.sha256_file(path)
+    return out
+
+
+def index_row(run: dict, rep: dict, sub: Path, rel_root: str, now: str) -> dict:
+    meta = json.loads((sub / "runs" / run["run_id"] / "run.json").read_text())
+    return {"run_id": run["run_id"], "task": run["task"], "score": run["counted"], "infra": run["infra"], **rep["system"],
+            "kind": rep["kind"], "sample": int(run["run_id"].rsplit("__r", 1)[1]), "config_sha256": meta.get("config_sha256"), "prompt_sha256": meta.get("prompt_sha256"),
+            "author": rep["author"], "submission": rep["submission_id"], "accepted_at": now, "path": f"{rel_root}/runs/{run['run_id']}"}
+
+
+def approve(hub, pr: int, by: str, *, own_runs: bool, tmp_dir: Path, now: str | None = None) -> dict:
+    now = now or common.utc_now()
+    meta = _meta(hub, pr)
+    if meta["status"] != "open":
+        raise Refused(f"pull request {pr} is {meta['status']}")
+    raw = hub.read(common.BOARD_REPO, f"reports/{pr}.json")
+    if raw is None:
+        raise Refused("no verifier report stored for this pull request")
+    try:
+        rep = json.loads(raw.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError) as e:
+        raise Refused("stored report is not valid JSON") from e
+    errors = common.schema_errors(rep, "report.schema.json") + common.report_limits_errors(rep)
+    if errors:
+        raise Refused("stored report fails the strict schema")
+    if rep["pr"] != pr or rep["sha"] != meta["sha"]:
+        raise Refused("stored report is for another commit; wait for the new verification")
+    if rep["verdict"] != "pass":
+        raise Refused(f"stored report verdict is {rep['verdict']}, not pass")
+    author = rep["author"]
+    if by.lower() == author.lower() and not own_runs:
+        raise Refused("the author cannot approve their own submission (--own-runs records that it was done)")
+    board = common.read_board(hub)
+    entry_id = f"{author}/{rep['submission_id']}"
+    entry = next((e for e in board["entries"] if e["id"] == entry_id), None)
+    if entry is None or entry["status"] != "pending" or entry["pr"] != pr:
+        raise Refused("no pending board entry for this pull request")
+    dl = tmp_dir / "download"
+    try:
+        hub.download_pr(common.INBOX, pr, meta["sha"], dl)
+    except Exception as e:
+        raise Refused(f"download refused: {clean_text(e, 160)}") from e
+    sub = fetch._submission_dir(dl)
+    if sub.parent.name != author or sub.name != rep["submission_id"]:
+        raise Refused("downloaded submission folder differs from the report")
+    for run in rep["runs"]:
+        run_dir = sub / "runs" / run["run_id"]
+        if not run_dir.is_dir():
+            raise Refused(f"run {run['run_id']} is missing")
+        if _tree_hashes(run_dir) != run["files"]:
+            raise Refused(f"run {run['run_id']}: files differ from the verified report")
+    rel_root = f"submissions/{author}/{rep['submission_id']}"
+    files = {f"{rel_root}/{rel}": sub / rel for rel in _tree_hashes(sub)}
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    index = tmp_dir / "index.jsonl"  # the table of the dataset: one row per run
+    index.write_bytes((hub.read("runs", "index.jsonl") or b"") + b"".join(
+        json.dumps(index_row(run, rep, sub, rel_root, now), sort_keys=True).encode() + b"\n" for run in rep["runs"]))
+    hub.commit("runs", {**files, "index.jsonl": index}, f"approve {entry_id} (pull request {pr})")
+    entry["status"] = "approved"
+    entry["approved_at"] = now
+    entry["approved_by"] = by
+    entry["trace_path"] = rel_root
+    note = f"approved {entry_id} by {by}" + (" (own runs)" if own_runs else "")
+    common.add_change(board, note)
+    common.write_board(hub, board, f"approved: {entry_id}", tmp_dir / "board")
+    hub.close_pr(common.INBOX, pr, clean_text(f"accepted by {by} at {meta['sha'][:12]}: runs are in the dataset, the entry is on the board", 200))
+    return {"action": "approved", "id": entry_id, "pr": pr, "trace_path": rel_root, "own_runs": own_runs}
+
+
+def reject(hub, pr: int, by: str, reason: str, *, tmp_dir: Path, now: str | None = None) -> dict:
+    now = now or common.utc_now()
+    reason = clean_text(reason, 200).strip()
+    if not reason:
+        raise Refused("a rejection needs a reason")
+    meta = _meta(hub, pr)
+    if meta["status"] != "open":
+        raise Refused(f"pull request {pr} is {meta['status']}")
+    board = common.read_board(hub)
+    gone = [e["id"] for e in board["entries"] if e["pr"] == pr and e["status"] == "pending"]
+    board["entries"] = [e for e in board["entries"] if not (e["pr"] == pr and e["status"] == "pending")]
+    common.add_change(board, f"rejected pull request {pr} by {by}: {reason}")
+    common.write_board(hub, board, f"rejected: pull request {pr}", tmp_dir / "board")
+    hub.comment(common.INBOX, pr, f"rejected by {by}: {reason}")
+    hub.close_pr(common.INBOX, pr, reason)
+    return {"action": "rejected", "pr": pr, "removed": gone}
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--hub", required=True)
+    ap.add_argument("--pr", type=int, required=True)
+    ap.add_argument("--by", required=True)
+    ap.add_argument("--own-runs", action="store_true")
+    ap.add_argument("--reject", default=None, metavar="REASON")
+    a = ap.parse_args(argv)
+    if not common.user_ok(a.by):
+        print(json.dumps({"status": "refused", "note": "--by is not a valid user name"}))
+        return common.EXIT_REFUSED
+    try:
+        hub = common.make_hub(a.hub)
+        with tempfile.TemporaryDirectory(prefix="wbc-approve-") as tmp:
+            if a.reject is not None:
+                result = reject(hub, a.pr, a.by, a.reject, tmp_dir=Path(tmp))
+            else:
+                result = approve(hub, a.pr, a.by, own_runs=a.own_runs, tmp_dir=Path(tmp))
+    except Refused as e:
+        print(json.dumps({"status": "refused", "note": str(e)}))
+        return common.EXIT_REFUSED
+    print(json.dumps({"status": "ok", **result}, sort_keys=True))
+    return common.EXIT_OK
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

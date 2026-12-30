@@ -1,0 +1,122 @@
+{
+  "$comment": "One JSON object per line of candidates.jsonl, contract section 3.",
+  "type": "object",
+  "required": [
+    "run_id",
+    "candidate_id",
+    "parent_candidate_id",
+    "agent_id",
+    "step",
+    "checkpoint_sha256",
+    "hp_over",
+    "script_path",
+    "dev_composite",
+    "dev_components",
+    "tokens_cumulative",
+    "seconds_cumulative",
+    "accepted",
+    "kind",
+    "feedback_used",
+    "file"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "run_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]+__[A-Za-z0-9._-]+__s[0-9]+__r[0-9]+$"
+    },
+    "candidate_id": {
+      "type": "string",
+      "pattern": "^c[0-9]{3}$"
+    },
+    "parent_candidate_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^c[0-9]{3}$"
+    },
+    "agent_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,40}$"
+    },
+    "step": {
+      "type": "integer"
+    },
+    "checkpoint_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "hp_over": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "script_path": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 300
+    },
+    "dev_composite": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "dev_components": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "tokens_cumulative": {
+      "type": "integer"
+    },
+    "seconds_cumulative": {
+      "type": "number"
+    },
+    "accepted": {
+      "type": "boolean"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "delta_w",
+        "report",
+        "refusal"
+      ]
+    },
+    "feedback_used": {
+      "type": "object",
+      "required": [
+        "n_forward",
+        "n_probe"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "n_forward": {
+          "type": "integer"
+        },
+        "n_probe": {
+          "type": "integer"
+        }
+      }
+    },
+    "file": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "submission/",
+        "candidates/c001/",
+        "candidates/c002/",
+        "candidates/c003/",
+        null
+      ]
+    }
+  }
+}

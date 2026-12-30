@@ -1,0 +1,764 @@
+{
+  "$comment": "wbc-run/0.1, contract section 2. Every key is required. Unknown values are null, 'unknown' or 'not_settable'.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "benchmark",
+    "run_id",
+    "task_id",
+    "kind",
+    "experiment",
+    "formation",
+    "n_agents",
+    "model",
+    "reasoning_effort",
+    "provider",
+    "model_weights",
+    "harness",
+    "wrapper_commit",
+    "seed",
+    "subject_seed",
+    "level",
+    "condition",
+    "start_checkpoint_sha256",
+    "exact_network",
+    "numeric_stack",
+    "code_commit",
+    "prompt_sha256",
+    "budget_turns",
+    "turns_used",
+    "budget_tokens",
+    "tokens_used",
+    "budget_wall_seconds",
+    "wall_seconds",
+    "usd",
+    "price_table",
+    "budget_scope",
+    "config",
+    "config_sha256",
+    "agents",
+    "submitted_candidate_id",
+    "dev_sample_sha256",
+    "status",
+    "stop_reason",
+    "infra_note",
+    "axes",
+    "completeness",
+    "files",
+    "redacted",
+    "transcript_sha256_original",
+    "sandbox_selftest",
+    "provenance",
+    "submitter",
+    "created_at",
+    "fake"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "wbc-run/0.1"
+      ]
+    },
+    "benchmark": {
+      "type": "string",
+      "enum": [
+        "weightbench-arxiv-2611.18553"
+      ]
+    },
+    "run_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]+__[A-Za-z0-9._-]+__s[0-9]+__r[0-9]+$"
+    },
+    "task_id": {
+      "type": "string",
+      "pattern": "^TR0[1-5]-[A-Z0-9]+-[0-9]{3}$"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "fixed",
+        "experiment",
+        "test"
+      ]
+    },
+    "experiment": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "formation": {
+      "type": "string",
+      "pattern": "^[a-z0-9_-]{1,40}$"
+    },
+    "n_agents": {
+      "type": "integer"
+    },
+    "model": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}(/[A-Za-z0-9][A-Za-z0-9._-]{0,79})?$"
+    },
+    "reasoning_effort": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "provider": {
+      "type": "string",
+      "pattern": "^(anthropic|openai|google|local|other:[A-Za-z0-9._-]{1,40})$"
+    },
+    "model_weights": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "harness": {
+      "type": "object",
+      "required": [
+        "name",
+        "version",
+        "adapter"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "adapter": {
+          "type": "string",
+          "enum": [
+            "claude",
+            "codex",
+            "cmd"
+          ]
+        }
+      }
+    },
+    "wrapper_commit": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "seed": {
+      "type": "integer"
+    },
+    "subject_seed": {
+      "type": "integer"
+    },
+    "level": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "condition": {
+      "type": "string",
+      "enum": [
+        "full",
+        "weights_behavior",
+        "behavior_only"
+      ]
+    },
+    "start_checkpoint_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "exact_network": {
+      "type": "boolean"
+    },
+    "numeric_stack": {
+      "type": "string"
+    },
+    "code_commit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "prompt_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "budget_turns": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "turns_used": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "budget_tokens": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "tokens_used": {
+      "type": "object",
+      "required": [
+        "input",
+        "cache_write",
+        "cache_read",
+        "output"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "input": {
+          "type": "integer"
+        },
+        "cache_write": {
+          "type": "integer"
+        },
+        "cache_read": {
+          "type": "integer"
+        },
+        "output": {
+          "type": "integer"
+        }
+      }
+    },
+    "budget_wall_seconds": {
+      "type": "integer"
+    },
+    "wall_seconds": {
+      "type": "number"
+    },
+    "usd": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "price_table": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "date",
+        "url"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      }
+    },
+    "budget_scope": {
+      "type": "string",
+      "enum": [
+        "team",
+        "per_agent"
+      ]
+    },
+    "config": {
+      "type": "object",
+      "required": [
+        "temperature",
+        "top_p",
+        "sampling_seed",
+        "max_output_tokens",
+        "system_prompt_sha256",
+        "role_prompts_sha256",
+        "prompt_additions",
+        "tools",
+        "tools_changed",
+        "harness_variant",
+        "team_topology",
+        "team_messaging",
+        "feedback_limit",
+        "parallel_runs"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "temperature": {
+          "type": [
+            "number",
+            "string"
+          ]
+        },
+        "top_p": {
+          "type": [
+            "number",
+            "string"
+          ]
+        },
+        "sampling_seed": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        },
+        "max_output_tokens": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        },
+        "system_prompt_sha256": {
+          "type": "string"
+        },
+        "role_prompts_sha256": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "prompt_additions": {
+          "type": "string",
+          "enum": [
+            "none",
+            "reworded",
+            "hints",
+            "examples"
+          ]
+        },
+        "tools": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "tools_changed": {
+          "type": "string"
+        },
+        "harness_variant": {
+          "type": "string"
+        },
+        "team_topology": {
+          "type": "string",
+          "enum": [
+            "single",
+            "parallel",
+            "roles",
+            "hierarchy",
+            "relay",
+            "peer"
+          ]
+        },
+        "team_messaging": {
+          "type": "string",
+          "enum": [
+            "none",
+            "shared_files",
+            "direct",
+            "via_lead"
+          ]
+        },
+        "feedback_limit": {
+          "type": "object",
+          "required": [
+            "n_forward",
+            "n_probe"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "n_forward": {
+              "type": "integer"
+            },
+            "n_probe": {
+              "type": "integer"
+            }
+          }
+        },
+        "parallel_runs": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        },
+        "extra": {
+          "type": "object"
+        }
+      }
+    },
+    "config_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "agents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "agent_id",
+          "role",
+          "model",
+          "reasoning_effort",
+          "turns_used",
+          "tokens_used"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "agent_id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "reasoning_effort": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "turns_used": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "tokens_used": {
+            "type": "object",
+            "required": [
+              "input",
+              "cache_write",
+              "cache_read",
+              "output"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "input": {
+                "type": "integer"
+              },
+              "cache_write": {
+                "type": "integer"
+              },
+              "cache_read": {
+                "type": "integer"
+              },
+              "output": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    },
+    "submitted_candidate_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^c[0-9]{3}$"
+    },
+    "dev_sample_sha256": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "done",
+        "infra_failure"
+      ]
+    },
+    "stop_reason": {
+      "type": "string",
+      "enum": [
+        "finished",
+        "turn_limit",
+        "time_limit",
+        "stalled",
+        "usage_limit",
+        "login_error",
+        "network_error",
+        "crash",
+        "other"
+      ]
+    },
+    "infra_note": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 300
+    },
+    "axes": {
+      "type": "object",
+      "required": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F",
+        "G",
+        "H",
+        "I",
+        "J",
+        "K",
+        "L",
+        "M"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "A": {
+          "type": [
+            "string",
+            "array"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "B": {
+          "type": [
+            "string",
+            "array"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "C": {
+          "type": [
+            "string",
+            "array"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "D": {
+          "type": [
+            "string",
+            "array"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "E": {
+          "type": [
+            "string",
+            "array"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "F": {
+          "type": [
+            "string",
+            "array"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "G": {
+          "type": [
+            "string",
+            "array"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "H": {
+          "type": [
+            "string",
+            "array"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "I": {
+          "type": [
+            "string",
+            "array"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "J": {
+          "type": [
+            "string",
+            "array"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "K": {
+          "type": [
+            "string",
+            "array"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "L": {
+          "type": [
+            "string",
+            "array"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "M": {
+          "type": [
+            "string",
+            "array"
+          ],
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "completeness": {
+      "type": "string",
+      "enum": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ]
+    },
+    "files": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "sha256",
+          "bytes"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "bytes": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "redacted": {
+      "type": "boolean"
+    },
+    "transcript_sha256_original": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "sandbox_selftest": {
+      "type": "object",
+      "required": [
+        "passed",
+        "at"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "passed": {
+          "type": "boolean"
+        },
+        "at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "required": [
+        "share_allowed",
+        "train_use",
+        "output_terms_url",
+        "output_terms_checked_at",
+        "tuned_on_benchmark",
+        "selection_split",
+        "operator"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "share_allowed": {
+          "type": "string",
+          "enum": [
+            "yes",
+            "unknown",
+            "no"
+          ]
+        },
+        "train_use": {
+          "type": "string",
+          "enum": [
+            "allowed",
+            "not_allowed",
+            "unknown"
+          ]
+        },
+        "output_terms_url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "output_terms_checked_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tuned_on_benchmark": {
+          "type": "boolean"
+        },
+        "selection_split": {
+          "type": "string",
+          "enum": [
+            "none"
+          ]
+        },
+        "operator": {
+          "type": "string",
+          "enum": [
+            "human",
+            "agent",
+            "agent_with_human_approval"
+          ]
+        }
+      }
+    },
+    "submitter": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$"
+    },
+    "created_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+    },
+    "fake": {
+      "type": "boolean"
+    }
+  }
+}

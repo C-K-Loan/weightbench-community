@@ -1,0 +1,157 @@
+{
+  "$comment": "submission.json, contract section 4. attestation values are set by the human, never by the tool.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "submission_id",
+    "submitter",
+    "kind",
+    "experiment",
+    "model",
+    "harness",
+    "runs_planned",
+    "runs_started",
+    "runs",
+    "attestation"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "wbc-submission/0.1"
+      ]
+    },
+    "submission_id": {
+      "type": "string",
+      "pattern": "^\\d{8}-[a-z0-9-]{3,40}$"
+    },
+    "submitter": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "fixed",
+        "experiment",
+        "test"
+      ]
+    },
+    "experiment": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "model": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}(/[A-Za-z0-9][A-Za-z0-9._-]{0,79})?$"
+    },
+    "harness": {
+      "type": "object",
+      "required": [
+        "name",
+        "version",
+        "adapter"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "adapter": {
+          "type": "string"
+        }
+      }
+    },
+    "runs_planned": {
+      "type": "integer"
+    },
+    "runs_started": {
+      "type": "integer"
+    },
+    "runs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9-]+__[A-Za-z0-9._-]+__s[0-9]+__r[0-9]+$"
+      }
+    },
+    "attestation": {
+      "type": "object",
+      "required": [
+        "all_started_runs_included",
+        "evidence_unchanged",
+        "no_private_data",
+        "may_share",
+        "did_not_see_answers"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "all_started_runs_included": {
+          "type": "boolean"
+        },
+        "evidence_unchanged": {
+          "type": "boolean"
+        },
+        "no_private_data": {
+          "type": "boolean"
+        },
+        "may_share": {
+          "type": "boolean"
+        },
+        "did_not_see_answers": {
+          "type": "boolean"
+        }
+      }
+    },
+    "contact": {
+      "type": "string",
+      "maxLength": 40,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$"
+    },
+    "display_name": {
+      "type": "string",
+      "maxLength": 80
+    },
+    "affiliation": {
+      "type": "string",
+      "maxLength": 120
+    },
+    "fake": {
+      "type": "boolean"
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "note"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "checked_at": {
+      "type": "string"
+    },
+    "wbc_version": {
+      "type": "string"
+    }
+  }
+}
