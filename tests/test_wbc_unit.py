@@ -231,3 +231,15 @@ def test_checklist_of_a_full_round_fits_into_one_comment():
     text = checklist(many + [Finding("run.flags", "flag", "look here"), Finding("privacy", FAIL, "bad")], sub)
     assert len(text) < 3000 and "run.3: pass, 63 times" in text and "- [x] run.flags: flag look here" in text and "- [ ] privacy: fail bad" in text.lower()
     assert len(checklist([Finding("a", "flag", "y" * 900)] * 500, sub)) <= MAX_COMMENT + 60
+
+
+def test_every_change_of_the_skill_has_its_own_version():
+    import hashlib
+    import json
+    from pathlib import Path
+    from wbc.pack import skill_version
+    folder = Path(__file__).resolve().parents[1] / "skill"
+    versions, now = json.loads((folder / "versions.json").read_text()), skill_version()
+    assert now == list(versions)[-1] and f"This is version {now} of the skill" in (folder / "SKILL.md").read_text()
+    assert hashlib.sha256((folder / "SKILL.md").read_bytes()).hexdigest() == versions[now], "SKILL.md changed: give it a new version in SKILL.md, CHANGELOG.md and versions.json"
+    assert f"## {now} (" in (folder / "CHANGELOG.md").read_text()

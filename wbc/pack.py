@@ -173,6 +173,13 @@ def _candidates(run_dir: Path, run_id: str, result: dict, run_submitted: bool) -
     }]
 
 
+def skill_version() -> str | None:
+    """The version of the guide in this checkout, so a later reader knows which rules a contributor followed."""
+    path = Path(__file__).resolve().parents[1] / "skill" / "SKILL.md"
+    m = re.search(r'(?m)^  version: "(\d+\.\d+\.\d+)"$', path.read_text(encoding="utf-8")[:3000]) if path.is_file() else None
+    return m[1] if m else None
+
+
 def _run_partial(meta: dict, src: Path, dst: Path, run_id: str, submitter: str, allow_fake: bool) -> dict:
     result = json.loads((src / "result.json").read_text())
     task = result["task"]
@@ -367,6 +374,8 @@ def pack(runs_dir, *, kind: str, submitter: str, slug: str, out, meta_path=None,
             "attestation": {k: bool((meta.get("attestation") or {}).get(k, False)) for k in ATTESTATION_KEYS},
             "fake": fake,
         }
+        if skill_version():
+            sub["skill_version"] = skill_version()
         if unfinished:
             sub["unfinished_runs"] = unfinished
         for key in ("contact", "display_name", "affiliation"):

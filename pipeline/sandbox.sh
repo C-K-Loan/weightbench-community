@@ -12,7 +12,7 @@
 #   PYTHON             interpreter on the host (default: python3). Its prefix folders are bound read-only.
 #   SANDBOX_TIMEOUT    seconds (default 900)
 #   SANDBOX_MEM_MB     address-space limit in MiB (default 8192; torch reserves much virtual memory)
-#   SANDBOX_NPROC      extra processes allowed on top of the current count of this user (default 256)
+#   SANDBOX_NPROC      extra processes allowed on top of the current count of this user (default 1024; jax, needed by TR02-CTRL-001, starts many)
 #   SANDBOX_SCRIPT     script to run instead of pipeline/verify.py (tests use this)
 set -euo pipefail
 
@@ -23,7 +23,7 @@ repo="$(cd "$here/.." && pwd)"
 PYTHON="${PYTHON:-python3}"
 TIMEOUT="${SANDBOX_TIMEOUT:-900}"
 MEM_MB="${SANDBOX_MEM_MB:-8192}"
-NPROC_EXTRA="${SANDBOX_NPROC:-256}"
+NPROC_EXTRA="${SANDBOX_NPROC:-1024}"
 SCRIPT="${SANDBOX_SCRIPT:-$repo/pipeline/verify.py}"
 
 in_dir=""; bench_dir=""; art_dir=""; out_dir=""

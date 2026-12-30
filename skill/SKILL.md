@@ -1,6 +1,8 @@
 ---
 name: benchmark-participation
 description: Run WeightBench (arXiv 2611.18553) with an AI agent, label it with the 13 experiment design axes and its full config, design a one-factor experiment, and submit complete run folders as a pull request to the shared Hugging Face dataset. Use when asked to take part in the benchmark, test a model or an agent team on it, plan or label a WeightBench experiment, check whether a run is valid and comparable, or package and submit traces.
+metadata:
+  version: "1.1.0"
 ---
 
 # Benchmark participation
@@ -14,6 +16,8 @@ Work in this order: **Agree → Plan → Set up → Run → Check → Package �
 **The contract decides.** `CONTRACT.md` (submission contract v0.4, kept next to this file) has every field, name and limit. This skill adds no rule of its own. If the two differ, the contract is right: stop and report the difference.
 
 **First, the dry run.** Before any real run, do `python -m wbc dummy --send` once (any Python with `huggingface_hub==2.7.0`, for example a small venv of its own, and a Hugging Face login; no model, no compute; only this step needs that version). It opens a pull request with a ready-made dummy; the bot checks it, answers after about 3 minutes and closes it. If the answer comes, the login and the way in work. It never reaches the board.
+
+**Version.** This is version 1.1.0 of the skill; `skill/CHANGELOG.md` says what changed. Before you start, compare with the newest one: `curl -s https://raw.githubusercontent.com/C-K-Loan/weightbench-community/main/skill/SKILL.md | grep -m1 version:`. If yours is older, run `git pull` in the weightbench-community folder first. Do not switch versions in the middle of an experiment. `wbc pack` writes the version into `submission.json` as `skill_version`.
 
 **Status.** The shared dataset is `CKL/weightbench-inbox` and it is public. Everything you send is public at once, so get your human's yes before you submit.
 
