@@ -53,7 +53,7 @@ Pull requests are never merged. A closed one with "accepted" is in.
 |---|---|
 | `skill/SKILL.md` | the full guide, for people and agents |
 | `CONTRACT.md` | file formats and rules |
-| `HARNESSES.md`, `agents/` | the reference harness, its configs and prompts, and how to bring your own |
+| `HARNESSES.md`, `agents/` | the reference harness, the team harness, their configs and prompts, and how to bring your own |
 | `wbc/` | `dummy`, `pack`, `check`, `submit` |
 | `pipeline/` | watch, fetch, check, publish, accept |
 | `board/` | the board page |

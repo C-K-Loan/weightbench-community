@@ -2,7 +2,7 @@
 name: benchmark-participation
 description: Run WeightBench (arXiv 2611.18553) with an AI agent, label it with the 13 experiment design axes and its full config, design a one-factor experiment, and submit complete run folders as a pull request to the shared Hugging Face dataset. Use when asked to take part in the benchmark, test a model or an agent team on it, plan or label a WeightBench experiment, check whether a run is valid and comparable, or package and submit traces.
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # Benchmark participation
@@ -17,7 +17,7 @@ Work in this order: **Agree → Plan → Set up → Run → Check → Package �
 
 **First, the dry run.** Before any real run, do `python -m wbc dummy --send` once (any Python with `huggingface_hub==2.7.0`, for example a small venv of its own, and a Hugging Face login; no model, no compute; only this step needs that version). It opens a pull request with a ready-made dummy; the bot checks it, answers after about 3 minutes and closes it. If the answer comes, the login and the way in work. It never reaches the board.
 
-**Version.** This is version 1.1.0 of the skill; `skill/CHANGELOG.md` says what changed. Before you start, compare with the newest one: `curl -s https://raw.githubusercontent.com/C-K-Loan/weightbench-community/main/skill/SKILL.md | grep -m1 version:`. If yours is older, run `git pull` in the weightbench-community folder first. Do not switch versions in the middle of an experiment. `wbc pack` writes the version into `submission.json` as `skill_version`.
+**Version.** This is version 1.2.0 of the skill; `skill/CHANGELOG.md` says what changed. Before you start, compare with the newest one: `curl -s https://raw.githubusercontent.com/C-K-Loan/weightbench-community/main/skill/SKILL.md | grep -m1 version:`. If yours is older, run `git pull` in the weightbench-community folder first. Do not switch versions in the middle of an experiment. `wbc pack` writes the version into `submission.json` as `skill_version`.
 
 **Status.** The shared dataset is `CKL/weightbench-inbox` and it is public. Everything you send is public at once, so get your human's yes before you submit.
 
@@ -145,6 +145,8 @@ An ablation is nothing more than: track the config, then filter and compare. So 
 **Your declaration is checked.** Intake compares every config field of your runs. If a second field differs that is not in `follows_from`, or the declared field does not differ, or a compared field is `"unknown"`, the runs are kept as `test`. The view then lists every field that differs and does not call it an ablation. The same happens with no own baseline, or a plan dated after the first run.
 
 **Teams get no extra budget.** The limit counts for the whole team (`budget_scope: team`): turns and working time are added up over all agents. Tokens are logged. Everyone gets the same task text; only role prompts may differ. Keep every message between agents. A limit per agent makes the runs a `test`.
+
+**A ready team.** `agents/team/` holds a tested team of three: a master reviewer, a cheat detector and one optimizer, with one shared budget. How to run it, and its limits: `HARNESSES.md`. Its runs are packed like any other, with `--kind test`, because a team changes two axes at once (G and M); fill in `meta.json` with `python -m wbc meta-template --config agents/team/configs/<name>.json`. `pack` reads agents, turns, tokens, messages and role prompts from the log. With your own team harness, write one log in the form of contract section 1 and give `formation`, `config.team_topology`, `config.team_messaging` and `config.role_prompts_sha256` in `meta.json`. If you compare it with one agent, say what else differs, above all the harness and the second look.
 
 **Wrappers.** A team or your own prompt needs `--agent cmd`. Put the wrapper's code in a public place and record its commit as `wrapper_commit`. The benchmark's own ranking leaves `cmd` runs out, so your baseline must go through the same wrapper with one agent. Otherwise you test the wrapper, not the idea.
 

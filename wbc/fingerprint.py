@@ -7,12 +7,15 @@ settings, word for word; only running it again proves that this code made the ru
 """
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
+import re
 from pathlib import Path
 
 AGENTS = Path(__file__).resolve().parent.parent / "agents"
 REGISTRY = AGENTS / "registry.json"
+TEAM = AGENTS / "team"
 HASHES = ("harness_code_sha256", "harness_config_sha256", "system_prompt_sha256", "launch_prompt_sha256")
 LEGACY = dict(zip(HASHES, ("code_sha256", "config_sha256", "system_prompt_sha256", "task_prompt_sha256")))
 
@@ -138,3 +141,19 @@ def entry() -> dict:
     fp = ns["fingerprint"](AGENTS, {}, system, b"")
     return {ns["NAME"]: {ns["VERSION"]: {"format": fp["format"], "harness_code_sha256": fp["harness_code_sha256"], "system_prompt_sha256": fp["system_prompt_sha256"],
                                         "configs": {n: config_hash(c) for n, c in configs.items()}}}}
+
+
+def team_entry(code: Path = TEAM) -> dict:
+    """The same for the team harness. Its prompts are part of the code hash, so there is no separate hash of an added prompt.
+    `code` may be a folder of old/, which holds only the files that were different in that version."""
+    src = (code / "team_agent.py").read_text()
+    names = ast.literal_eval(re.search(r"(?m)^FILES = (\(.*\))$", src)[1])
+    found = re.search(r'(?m)^NAME, VERSION, HERE = "([^"]+)", "([^"]+)"', src)
+    at = lambda n: code / n if (code / n).is_file() else TEAM / n
+    files = {n: hashlib.sha256(at(n).read_bytes()).hexdigest() for n in names}
+    return {found[1]: {found[2]: {"format": "wbc-fp/1", "harness_code_sha256": hashlib.sha256("".join(f"{h}  {n}\n" for n, h in sorted(files.items())).encode()).hexdigest(),
+                                  "system_prompt_sha256": None}}}
+
+
+def all_entries() -> dict:
+    return {**entry(), **team_entry()}

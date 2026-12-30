@@ -7,8 +7,8 @@ then says what that costs. Evidence files are copied byte for byte; the only cha
 transcript.jsonl (private home paths, emails, keys, private IPs), recorded as redacted and
 transcript_sha256_original.
 
-Limits of this version: single-agent runs only (teams are packed by hand until package B and the
-team format are settled); `step` in candidates.jsonl is the run's last turn (the hand-in is at or before it).
+Teams: a harness that writes one log for all its agents (first line with `roles`, see wbc/team.py) is packed like
+any other. Limits of this version: a team with one log file per agent is packed by hand; `step` in candidates.jsonl is the run's last turn (the hand-in is at or before it).
 """
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ from pathlib import Path
 from . import (ALLOWED_SUFFIXES, BENCHMARK, FAKE_PREFIX, FIXED_TURNS, FLOOR_AGENTS, INEXACT_NETWORK_TASKS)
 from . import bench
 from . import fingerprint
+from . import team
 from .axes import (changed, completeness_level, config_sha256, derive_axes, files_manifest, recompute_kind)
 from .checks import allowed_path, RUN_ID_RE, SUB_ID_RE, USER_RE, run_checks
 from .redact import redact_text, sha256_file
@@ -39,6 +40,31 @@ TOP_META_KEYS = RUN_META_KEYS | {"runs_planned", "runs_started", "attestation", 
 
 class PackError(Exception):
     pass
+
+
+def _team(meta: dict, src: Path, harness: dict, run_id: str) -> dict | None:
+    """The team fields of a run: from the log and agents/registry.json, else from meta.json. None for one agent."""
+    seen, cfg = team.read(src), meta.get("config") or {}
+    asked = {"formation": meta.get("formation"), **{k: cfg.get(k) for k in ("team_topology", "team_messaging", "role_prompts_sha256")}}
+    if seen is None:
+        if asked["formation"] not in (None, "single") or asked["team_topology"] not in (None, "single"):
+            raise PackError(f"{run_id}: meta.json says team, but the first line of the log lists no roles. pack reads teams from one "
+                            f"log that names agent and role on every line (wbc/team.py); other teams: contract section 1, agents/")
+        return None
+    if seen["untagged"]:
+        raise PackError(f"{run_id}: {seen['untagged']} line(s) of the team's log do not say which agent wrote them")
+    known = team.design(harness, src)
+    if known:
+        wrong = [k for k, v in asked.items() if v is not None and v != known[k]]
+        if wrong:
+            raise PackError(f"{run_id}: {wrong} in meta.json differ from agents/registry.json. Leave them out, they are filled in")
+    else:
+        known = asked
+        missing = [k for k, v in asked.items() if v is None]
+        if missing or "single" in (asked["formation"], asked["team_topology"]):
+            raise PackError(f"{run_id}: this team harness is not in agents/registry.json, so meta.json must say how the team is built: "
+                            f"formation, and in config team_topology, team_messaging, role_prompts_sha256. Missing or single: {missing or 'single'}")
+    return {**seen, **known}
 
 
 LOOP_VERSION = next(iter(reversed(json.loads(fingerprint.REGISTRY.read_text())["loop-agent"])))
@@ -66,7 +92,16 @@ def meta_template(config: str | None = None) -> dict:
         "infra_runs": {},
         "experiment": None,
     }
-    if config:   # the reference harness: take the settings from its config file
+    if config and Path(config).resolve().parent.parent == fingerprint.TEAM:   # the team harness; how the team is built comes from the log
+        c = json.loads(Path(config).read_text())
+        body, claude = c.get("body", {}), c.get("backend") == "claude"
+        meta.update(provider="anthropic" if claude else "<openai, google, anthropic, local, or other:NAME such as other:mistral>", reasoning_effort=body.get("reasoning_effort"),
+                    harness={"name": "team-agent", "version": next(iter(reversed(json.loads(fingerprint.REGISTRY.read_text())["team-agent"]))), "adapter": "cmd"},
+                    wrapper_commit="<git rev-parse HEAD in weightbench-community>")
+        if not claude:
+            meta["config"].update(temperature=body.get("temperature", "unknown"), top_p=body.get("top_p", "unknown"), sampling_seed="same_as_sample",
+                                  max_output_tokens=body.get("max_tokens", "unknown"), extra={"context_tokens": c.get("context_tokens")})
+    elif config:   # the reference harness: take the settings from its config file
         c = json.loads(Path(config).read_text())
         body = c.get("body", {})
         meta.update(provider="<openai, google, anthropic, local, or other:NAME such as other:mistral>", reasoning_effort=body.get("reasoning_effort"),
@@ -228,6 +263,13 @@ def _run_partial(meta: dict, src: Path, dst: Path, run_id: str, submitter: str, 
     }
     cfg = {**cfg_default, **(meta.get("config") or {}), **fingerprint.settings(src)}  # the log knows the settings better than meta.json
     harness = meta.get("harness") or {"name": "claude-code", "version": version, "adapter": "claude"}
+    crew = _team(meta, src, harness, run_id)
+    if crew:
+        if not crew["counted"] and (turns or any(tokens.values())):
+            raise PackError(f"{run_id}: the benchmark counted turns, but the last line of the log does not say which agent used them")
+        cfg.update({k: crew[k] for k in ("team_topology", "team_messaging", "role_prompts_sha256", "tools")})
+        if crew["claude_code"]:   # the team runs on Claude Code: its version is a setting like any other
+            cfg["extra"] = {**(cfg.get("extra") or {}), "claude_code_version": ", ".join(crew["claude_code"])}
     prov = {"share_allowed": "unknown", "train_use": "unknown", "output_terms_url": None,
             "output_terms_checked_at": None, "tuned_on_benchmark": True, "selection_split": "none"}
     prov.update(meta.get("provenance") or {})
@@ -236,7 +278,7 @@ def _run_partial(meta: dict, src: Path, dst: Path, run_id: str, submitter: str, 
     run = {
         "schema_version": "wbc-run/0.1", "benchmark": BENCHMARK, "run_id": run_id, "task_id": task,
         "kind": None, "experiment": (meta.get("experiment") or {}).get("experiment"),
-        "formation": "single", "n_agents": 1, "model": model,
+        "formation": crew["formation"] if crew else "single", "n_agents": len(crew["agents"]) if crew else 1, "model": model,
         "reasoning_effort": meta.get("reasoning_effort"), "provider": meta.get("provider"),
         "model_weights": meta.get("model_weights"), "harness": harness,
         "wrapper_commit": meta.get("wrapper_commit"), "seed": int(result["sample"]),
@@ -249,7 +291,8 @@ def _run_partial(meta: dict, src: Path, dst: Path, run_id: str, submitter: str, 
         "config": cfg, "config_sha256": None,
         "agents": [{"agent_id": "main", "role": "single", "model": model,
                     "reasoning_effort": meta.get("reasoning_effort"), "turns_used": turns,
-                    "tokens_used": tokens}],
+                    "tokens_used": tokens}] if not crew else
+                  [{**a, "model": model, "reasoning_effort": meta.get("reasoning_effort")} for a in crew["agents"]],
         "submitted_candidate_id": None, "dev_sample_sha256": None,
         "status": "infra_failure" if infra_note else "done", "stop_reason": stop, "infra_note": infra_note,
         "axes": None, "completeness": None, "files": None, "redacted": rr["redacted"],

@@ -31,6 +31,32 @@ The script gives every run a fresh home folder with only the files the contestan
 - **Settings of a new config:** take what the model's maker recommends and write the source into `note`. Do not try values on these tasks.
 - **New model:** copy a config file, change it, give it a new name. Never edit a config that already has runs.
 
+## The team harness: `agents/team/team_agent.py`
+
+Three agents of the same model, one shared budget. Use it when you want to compare **one agent with a team**.
+
+- **Optimizer:** does the work, the only one with a shell. It is the reference harness's loop, or Claude Code with the benchmark's own command line.
+- **Master reviewer:** writes a plan first, then reads the steps after every 12 commands and at the end. It can send a finished job back, at most three times.
+- **Cheat detector:** reads the same steps and compares them with the rules of the task.
+- **Budget:** the three take turns. Every reply of any of them is one of the 200 turns, and the time adds up. Nobody sees a score.
+- **Log:** one transcript. Every line names its agent, every message between agents is in it, and the last line has turns and tokens per role. `wbc pack` reads the team from there; do not fill in team fields in `meta.json`.
+
+```bash
+# in the WeightBench folder: any model behind a local port, TASK SAMPLE CONFIG PORT
+bash ../weightbench-community/agents/team/run_team.sh TR05-DEAD-001 62 mistral-small-2603-high 8124
+# or Haiku on Claude Code
+CLAUDE_BIN=<claude 2.1.358> TOKEN_FILE=<file with the token> bash ../weightbench-community/agents/team/run_team_claude.sh TR05-DEAD-001 62
+```
+
+`agents/team/team_relay.py` is a relay with a strict cap: it sets the highest possible price of a call aside before it sends it. Two versions made runs: 1.0 (`agents/team/old/1.0` has the two files that differ) and 1.2, which adds Claude Code. 1.1 had a counting error and made no run that counts.
+
+**Limits**
+- **Runs are packed as `test`.** A team changes two axes at once: G (team) and M (role prompts).
+- **There is no control yet with one agent that checks its own work.** A better score can come from the second look, not from the team.
+- **For a fair comparison the single agent needs the same loop.** The optimizer here is loop-agent 1.4, or Claude Code stopped every 12 turns and continued.
+- The benchmark's own text check does not read the messages of the reviewer and the detector.
+- The detector can be wrong in both directions. It does not replace the benchmark's flags.
+
 ## Your own harness
 
 | Harness | How |

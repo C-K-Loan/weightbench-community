@@ -18,6 +18,7 @@ from pathlib import Path
 from . import (ALLOWED_SUFFIXES, BENCHMARK, FAKE_PREFIX, INEXACT_NETWORK_TASKS, MAX_FILE_BYTES,
                MAX_NPZ_UNPACKED, MAX_RUN_BYTES, MAX_SUBMISSION_BYTES, MAX_SUBMISSION_FILES, PAPER_COMMIT)
 from . import fingerprint
+from . import team
 from .axes import (AXES, CHANGEABLE, changed, completeness_level, config_sha256, derive_axes, files_manifest,
                    flatten, recompute_kind)
 from .schema import check_file
@@ -573,6 +574,15 @@ def c_run_numbers(ctx: Ctx):
             out.append(_f("run.agents", FAIL, f"{rc.id}: one agent but formation {run['formation']}"))
         return out or [_f("run.numbers", PASS, f"{rc.id}: tokens, turns, time, cost, agents follow result.json")]
     return _per_run(ctx, "run.numbers", fn)
+
+
+@check
+def c_run_team(ctx: Ctx):
+    """A team must be shown by its log, and a log that shows a team cannot be handed in as one agent."""
+    def fn(rc):
+        bad = team.problems(rc.run, rc.dir)
+        return [_f("run.team", FAIL, f"{rc.id}: {x}") for x in bad] or ([_f("run.team", PASS, f"{rc.id}: {rc.run['n_agents']} agents as in the log")] if rc.run["n_agents"] > 1 else [])
+    return _per_run(ctx, "run.team", fn)
 
 
 @check

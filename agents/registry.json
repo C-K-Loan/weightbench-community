@@ -45,5 +45,44 @@
     "qwen3.5-4b": "8d6579db7c1ad069df58c1da57dc62fbdac5fcb5fb3cfab02b8741e06972ea26"
    }
   }
+ },
+ "team-agent": {
+  "1.0": {
+   "format": "wbc-fp/1",
+   "harness_code_sha256": "8cb8ce9ecd711d89fde174fcee31cc04078acacc8cabc49bfdf3fcdfe74a4428",
+   "system_prompt_sha256": null,
+   "configs": {
+    "mistral-small-2603-high": "ee19e4f9fb818b2920ac7f603b2fbed009cf1fe8a2388668dfea6c37b4537dc2"
+   },
+   "team": {
+    "formation": "reviewer-detector-optimizer",
+    "team_topology": "roles",
+    "team_messaging": "direct",
+    "role_prompts": {
+     "optimizer": "prompts/optimizer_extra.md",
+     "master reviewer": "prompts/reviewer.md",
+     "cheat detector": "prompts/detector.md"
+    }
+   }
+  },
+  "1.2": {
+   "format": "wbc-fp/1",
+   "harness_code_sha256": "17b49113c648927ff92e88f4d5c90fc6bd6f3bdb9a9e61316f045044410729a4",
+   "system_prompt_sha256": null,
+   "configs": {
+    "claude-haiku-5-5": "7bba137744c20a61c02268091f02c3720f0de859239b742ae8db30c2f0b8ae03",
+    "mistral-small-2603-high": "ee19e4f9fb818b2920ac7f603b2fbed009cf1fe8a2388668dfea6c37b4537dc2"
+   },
+   "team": {
+    "formation": "reviewer-detector-optimizer",
+    "team_topology": "roles",
+    "team_messaging": "direct",
+    "role_prompts": {
+     "optimizer": "prompts/optimizer_extra.md",
+     "master reviewer": "prompts/reviewer.md",
+     "cheat detector": "prompts/detector.md"
+    }
+   }
+  }
  }
 }

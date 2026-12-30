@@ -1,0 +1,8 @@
+{
+ "model": "claude-haiku-5-5",
+ "backend": "claude",
+ "note": "Claude Code through the local login, same command line and limits as the 63 single runs",
+ "optimizer_args": ["--output-format", "stream-json", "--verbose", "--disallowedTools", "WebFetch,WebSearch", "--dangerously-skip-permissions", "--strict-mcp-config", "--mcp-config", "{\"mcpServers\": {}}"],
+ "role_args": ["--output-format", "json", "--tools", "", "--no-session-persistence", "--disable-slash-commands", "--strict-mcp-config", "--mcp-config", "{\"mcpServers\": {}}", "--max-turns", "1"],
+ "usd_per_million": {"input": 0, "output": 0}
+}

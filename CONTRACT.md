@@ -21,7 +21,7 @@ submissions/<hf_user>/<submission_id>/
     ├── audit.json                what the tracker found                  from the benchmark, untouched
     ├── egress.jsonl              every network connection                from the benchmark, untouched
     ├── candidates/<candidate_id>/   optional: earlier versions (same layout as submission/)
-    ├── agents/<agent_id>.jsonl      teams only: one transcript per agent, and messages.jsonl
+    ├── agents/<agent_id>.jsonl      teams only: one transcript per agent, and messages.jsonl. Not needed when transcript.jsonl holds them all, see below
     ├── record.json               optional: output of `weightbench-leaderboard export`
     └── review_note.md            optional: your comment on a flag (you never write review.json)
 ```
@@ -29,6 +29,7 @@ submissions/<hf_user>/<submission_id>/
 - `submission_id`: `<YYYYMMDD>-<slug>`, slug = `[a-z0-9-]{3,40}`. Example `20270110-haiku-fixed`.
 - `run_id`: exactly the benchmark's folder name, `<TASK>__<model>__s<seed>__r<sample>`. Example `TR05-DEAD-001__claude-haiku-5-5__s0__r62`. For `cmd` agents the benchmark's own name is kept: `<TASK>__cmd-<model>__...`, with `/` in the model id written as `_`. Start your agent from a neutral folder: `ledger.jsonl` stores its path and cannot be redacted, so a path under `/home/<name>/` is rejected.
 - A run is known everywhere as `<hf_user>/<submission_id>/<run_id>`. It is never reused or overwritten.
+- A team may keep one log for all its agents. Then the first line of `transcript.jsonl` lists the `roles`, every line has `agent_id` and `role`, each message between agents is a `message` event with `from`, `to` and `text`, and the last line has turns and tokens per role in `by_role`. `pack` reads teams of this form. The check compares `run.json` with the log, also the other way round: a log that shows a team cannot be handed in as one agent.
 - Allowed files: only the names above. Allowed types: `.json`, `.jsonl`, `.md`, `.npz`. No other file, no links, no archives.
 - Limits: one file at most 25 MB, one run folder at most 50 MB. One submission is one pull request: at most 2,000 files and 500 MB in total, in any number of commits. A complete run is at most 9 files, so 21 tasks x 3 repeats (63 runs) are at most 568 files with `submission.json`, and an experiment with its baseline (126 runs) at most 1,136. There is no limit per commit from our side. The Hub's advice of under 100 files is per commit, and `hf upload` splits a large folder into several commits by itself (section 9). `.npz`: plain numeric arrays only, no object arrays (no pickle), at most 200 MB unpacked.
 
@@ -108,7 +109,7 @@ A setting the harness does not expose is the string `"not_settable"`. A setting 
 | `sampling_seed` | integer or string | `"not_settable"` where the provider has none | model settings |
 | `max_output_tokens` | integer or string | `"harness_default"`, a number | model settings |
 | `system_prompt_sha256` | string | hash of the system prompt as sent; `"harness_default"` if the harness's own, unchanged | M |
-| `role_prompts_sha256` | object or null | `{"builder": "...", "reviewer": "..."}`; `null` for one agent | M, G |
+| `role_prompts_sha256` | object or null | `{"builder": "...", "reviewer": "..."}`, the hash of the text that only this role gets; `null` for one agent | M, G |
 | `prompt_additions` | string | `none`, `reworded`, `hints`, `examples` | M (E follows: `hints` gives `hint`, `examples` gives `data`) |
 | `tools` | array of strings | sorted tool names the agent could call, `["Bash", "Edit", "Read", "Write"]` | D |
 | `tools_changed` | string | `none`, or what was added or removed | D |

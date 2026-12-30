@@ -1,0 +1,17 @@
+{
+ "model": "FAKE-team",
+ "note": "scripted test model",
+ "body": {
+  "temperature": 0.7,
+  "max_tokens": 8000,
+  "reasoning_effort": "high"
+ },
+ "seed_field": "random_seed",
+ "context_tokens": 65536,
+ "output_chars": 5000,
+ "command_seconds": 120,
+ "usd_per_million": {
+  "input": 0.15,
+  "output": 0.6
+ }
+}
