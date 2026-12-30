@@ -41,11 +41,16 @@ def _tree_hashes(root: Path) -> dict[str, str]:
 
 def index_row(run: dict, rep: dict, sub: Path, rel_root: str, now: str) -> dict:
     meta = json.loads((sub / "runs" / run["run_id"] / "run.json").read_text())
+    plan, path = {}, sub / "experiment.json"
+    if rep["kind"] == "experiment" and path.is_file():   # which experiment, which field, which side: the value as JSON text, so the column has one type
+        from wbc.axes import flatten
+        e = json.loads(path.read_text())
+        plan = {"experiment": e["experiment"], "field_changed": e["field_changed"], "field_value": json.dumps(flatten(meta).get(e["field_changed"]), sort_keys=True)}
     return {"run_id": run["run_id"], "task": run["task"], "score": run["counted"], "score_raw": run["score_ours"], "valid": run["valid"], "quarantined": run["quarantined"], "flags": run["flags"], "infra": run["infra"], **rep["system"],
             "system_sha256": run.get("system_sha256"), "harness_verified": run.get("harness_verified", "declared"),
             **{k: v for k, v in (meta.get("fingerprints") or {}).items() if k.endswith("sha256")},
             "kind": rep["kind"], "sample": int(run["run_id"].rsplit("__r", 1)[1]), "config_sha256": meta.get("config_sha256"), "prompt_sha256": meta.get("prompt_sha256"),
-            "author": rep["author"], "submission": rep["submission_id"], "transcript_sha256": run["files"].get("transcript.jsonl"), "accepted_at": now, "path": f"{rel_root}/runs/{run['run_id']}"}
+            "author": rep["author"], "submission": rep["submission_id"], "transcript_sha256": run["files"].get("transcript.jsonl"), "accepted_at": now, "path": f"{rel_root}/runs/{run['run_id']}", **plan}
 
 
 def run_keys(author: str, system: str | None, run_id: str, log: str | None) -> list[tuple]:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""loop-agent 1.4, the reference harness: the model writes one bash command per turn, the loop runs it and shows the output.
+"""loop-agent 1.5, the reference harness: the model writes one bash command per turn, the loop runs it and shows the output.
 It talks to one OpenAI-style server on this machine's loopback: a local model, or agents/relay.py, which holds the key outside the sandbox.
 The model gets the benchmark's released launch prompt word for word. The only added text is prompts/system.md, which explains how to call the tool.
 Every setting is in one config file. The first log line carries the fingerprints of code, config and prompts; agents/registry.json lists the released ones.
@@ -8,7 +8,7 @@ import argparse, hashlib, http.client, json, os, re, select, signal, subprocess,
 from pathlib import Path
 from events import Log
 
-NAME, VERSION, HERE = "loop-agent", "1.4", Path(__file__).resolve().parent
+NAME, VERSION, HERE = "loop-agent", "1.5", Path(__file__).resolve().parent
 OPEN, CLOSE = re.compile(r"^[ \t]*```(?:bash|sh|shell)[ \t]*\n", re.M), re.compile(r"^[ \t]*```|```[ \t]*$", re.M)
 HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*[\\'\"]?([A-Za-z_]\w*)")
 TOO_LONG = re.compile(r"context (length|window|size)|maximum context|prompt is too long|input is too long|too many (input |prompt )?tokens", re.I)

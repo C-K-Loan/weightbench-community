@@ -123,8 +123,8 @@ def test_one_change_needs_experiment_two_changes_are_test():
     ch = changed(run, axes={"D": "sandbox", "M": "paper prompt"}, task_wall=3600, task_feedback=FEED)
     assert ch == ["F"]
     assert recompute_kind(run, changes=ch, experiment=None) == "test"
-    assert recompute_kind(run, changes=ch, experiment="e1") == "experiment"
-    assert recompute_kind(run, changes=["F", "M"], experiment="e1") == "test"
+    assert recompute_kind(run, changes=ch, experiment={"experiment": "e1", "axis_changed": "F"}) == "experiment"
+    assert recompute_kind(run, changes=["F", "M"], experiment={"experiment": "e1", "axis_changed": "F"}) == "test"
 
 
 def test_level_seed_and_commit_make_test():
@@ -135,9 +135,9 @@ def test_level_seed_and_commit_make_test():
 
 def test_team_limits():
     team = _run(n_agents=2, formation="two_agent", budget_scope="per_agent")
-    assert recompute_kind(team, changes=["G"], experiment="e") == "test"
+    assert recompute_kind(team, changes=["G"], experiment={"experiment": "e", "axis_changed": "G"}) == "test"
     over = _run(n_agents=2, formation="two_agent", budget_scope="team", turns_used=300)
-    assert recompute_kind(over, changes=["G"], experiment="e") == "test"
+    assert recompute_kind(over, changes=["G"], experiment={"experiment": "e", "axis_changed": "G"}) == "test"
 
 
 def test_completeness_levels(tmp_path):

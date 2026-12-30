@@ -35,7 +35,9 @@ RUN_META_KEYS = {"provider", "reasoning_effort", "model_weights", "wrapper_commi
                  "budget_turns", "budget_scope", "price_table", "config", "sandbox_selftest", "provenance",
                  "infra_runs", "formation"}
 TOP_META_KEYS = RUN_META_KEYS | {"runs_planned", "runs_started", "attestation", "contact", "display_name",
-                                 "affiliation", "experiment", "fake_note"}
+                                 "affiliation", "experiment", "fake_note", "setups"}
+# what one group of runs may set differently from the rest (meta.json `setups`)
+SETUP_KEYS = {"runs", "reasoning_effort", "budget_turns", "budget_tokens", "budget_scope", "formation", "config"}
 
 
 class PackError(Exception):
@@ -111,6 +113,34 @@ def meta_template(config: str | None = None) -> dict:
                               sampling_seed="same_as_sample", max_output_tokens=body.get("max_tokens", "unknown"),
                               extra={"context_tokens": c.get("context_tokens")})
     return meta
+
+
+def meta_of(meta: dict, run_id: str) -> dict:
+    """The answers for one run: meta.json, with the entry of `setups` whose pattern fits the run's folder name laid over it."""
+    setups = meta.get("setups")
+    if setups is None:
+        return meta
+    fits = [s for s in setups if re.search(s["runs"], run_id)]
+    if len(fits) != 1:
+        raise PackError(f"{run_id}: {len(fits)} entries of setups in meta.json fit this run, it must be exactly one")
+    own = {k: v for k, v in fits[0].items() if k != "runs"}
+    return {**meta, **own, "config": {**(meta.get("config") or {}), **(own.get("config") or {})}}
+
+
+def _check_setups(meta: dict, names: list[str]) -> None:
+    setups = meta.get("setups")
+    if setups is None:
+        return
+    if not isinstance(setups, list) or not setups or not all(isinstance(s, dict) and isinstance(s.get("runs"), str) for s in setups):
+        raise PackError('setups in meta.json is a list like [{"runs": "<pattern on the run folder names>", "budget_turns": 100}]')
+    for s in setups:
+        if set(s) - SETUP_KEYS:
+            raise PackError(f"setups in meta.json: {sorted(set(s) - SETUP_KEYS)} cannot differ between runs of one submission")
+        try:
+            if not any(re.search(s["runs"], n) for n in names):
+                raise PackError(f"setups in meta.json: no run fits the pattern {s['runs']!r}")
+        except re.error as e:
+            raise PackError(f"setups in meta.json: {s['runs']!r} is not a pattern: {e}") from e
 
 
 def _now() -> str:
@@ -232,7 +262,8 @@ def _run_partial(meta: dict, src: Path, dst: Path, run_id: str, submitter: str, 
     tokens = {"input": int(u.get("input_tokens", 0) or 0), "cache_write": int(u.get("cache_creation_input_tokens", 0) or 0),
               "cache_read": int(u.get("cache_read_input_tokens", 0) or 0), "output": int(u.get("output_tokens", 0) or 0)}
     rr = _copy_run(src, dst, run_id)
-    budget_turns = meta.get("budget_turns", FIXED_TURNS)
+    logged = fingerprint.max_turns(src)   # the log knows the limit better than meta.json
+    budget_turns = meta.get("budget_turns", FIXED_TURNS) if logged is None else logged
     budget_wall = facts["budget"].wall_clock_s
     stop = "finished"
     if result.get("stalled"):
@@ -270,6 +301,8 @@ def _run_partial(meta: dict, src: Path, dst: Path, run_id: str, submitter: str, 
         cfg.update({k: crew[k] for k in ("team_topology", "team_messaging", "role_prompts_sha256", "tools")})
         if crew["claude_code"]:   # the team runs on Claude Code: its version is a setting like any other
             cfg["extra"] = {**(cfg.get("extra") or {}), "claude_code_version": ", ".join(crew["claude_code"])}
+    elif harness.get("adapter") == "cmd" and version != "unknown":   # one agent, a wrapper around Claude Code
+        cfg["extra"] = {**(cfg.get("extra") or {}), "claude_code_version": version}
     prov = {"share_allowed": "unknown", "train_use": "unknown", "output_terms_url": None,
             "output_terms_checked_at": None, "tuned_on_benchmark": True, "selection_split": "none"}
     prov.update(meta.get("provenance") or {})
@@ -365,18 +398,24 @@ def pack(runs_dir, *, kind: str, submitter: str, slug: str, out, meta_path=None,
     root = Path(out) / "submissions" / submitter / sub_id
     if root.exists():
         raise PackError(f"{root} exists: a submission folder is never overwritten")
+    if kind == "experiment":
+        errors = check_file(meta.get("experiment"), "submission_experiment")
+        if errors:
+            raise PackError("an experiment needs its plan as the experiment object in meta.json: " + "; ".join(errors[:4]))
+    _check_setups(meta, [d.name for d in picked])
     root.mkdir(parents=True)
     partials = []
     try:
         for d in picked:
             dst = root / "runs" / d.name
-            partials.append(_run_partial(meta, d, dst, d.name, submitter, allow_fake))
+            partials.append(_run_partial(meta_of(meta, d.name), d, dst, d.name, submitter, allow_fake))
         # repeats per cell, then axes and the kind of each run
         counts: dict[tuple, int] = {}
         for p in partials:
             key = (p["run"]["task_id"], p["run"]["config_sha256"])
             counts[key] = counts.get(key, 0) + 1
-        exp_name = (meta.get("experiment") or {}).get("experiment")
+        plan = meta.get("experiment") if kind == "experiment" else None
+        exp_name = (plan or {}).get("experiment")
         kinds = set()
         for p in partials:
             run = p["run"]
@@ -389,7 +428,7 @@ def pack(runs_dir, *, kind: str, submitter: str, slug: str, out, meta_path=None,
             changes = changed(run, axes=run["axes"], task_wall=facts["budget"].wall_clock_s,
                               task_feedback=feedback)
             p["changes"] = changes
-            run["kind"] = recompute_kind(run, changes=changes, experiment=exp_name)
+            run["kind"] = recompute_kind(run, changes=changes, experiment=plan)
             run["experiment"] = exp_name if run["kind"] == "experiment" else None
             kinds.add(run["kind"])
         if kinds - {kind}:
@@ -425,8 +464,6 @@ def pack(runs_dir, *, kind: str, submitter: str, slug: str, out, meta_path=None,
             if key in meta:
                 sub[key] = meta[key]
         if kind == "experiment":
-            if not meta.get("experiment"):
-                raise PackError("an experiment needs the experiment object in meta.json")
             (root / "experiment.json").write_text(json.dumps(meta["experiment"], indent=2, sort_keys=True) + "\n")
         (root / "submission.json").write_text(json.dumps(sub, indent=2, sort_keys=True) + "\n")
         _validate_written(root, partials, sub, kind)

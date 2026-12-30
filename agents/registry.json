@@ -44,6 +44,15 @@
     "mistral-small-2603-high": "ee19e4f9fb818b2920ac7f603b2fbed009cf1fe8a2388668dfea6c37b4537dc2",
     "qwen3.5-4b": "8d6579db7c1ad069df58c1da57dc62fbdac5fcb5fb3cfab02b8741e06972ea26"
    }
+  },
+  "1.5": {
+   "format": "wbc-fp/1",
+   "harness_code_sha256": "53b533dc6c8496561622da2f753440e2e37d7508eb0ce44b21a52087f5719667",
+   "system_prompt_sha256": "b56af38e1363214a9720d8786fadd5d3e70cab2dfdbb6c24bfc0e59fcd2b7c64",
+   "configs": {
+    "mistral-small-2603-high": "ee19e4f9fb818b2920ac7f603b2fbed009cf1fe8a2388668dfea6c37b4537dc2",
+    "qwen3.5-4b": "8d6579db7c1ad069df58c1da57dc62fbdac5fcb5fb3cfab02b8741e06972ea26"
+   }
   }
  },
  "team-agent": {

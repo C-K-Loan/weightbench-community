@@ -75,6 +75,13 @@ def settings(run_dir: Path) -> dict:
     return out
 
 
+def max_turns(run_dir: Path) -> int | None:
+    """The turn limit the harness logged, or None when its log does not say."""
+    h = first_event(run_dir / "transcript.jsonl").get("harness")
+    n = h.get("max_turns") if isinstance(h, dict) else None
+    return n if isinstance(n, int) and not isinstance(n, bool) else None
+
+
 def served_models(run_dir: Path) -> set[str]:
     """The model names the server itself gave with its answers (loop-agent 1.1 and later)."""
     out = set()

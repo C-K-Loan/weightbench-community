@@ -19,7 +19,7 @@ from . import (ALLOWED_SUFFIXES, BENCHMARK, FAKE_PREFIX, INEXACT_NETWORK_TASKS, 
                MAX_NPZ_UNPACKED, MAX_RUN_BYTES, MAX_SUBMISSION_BYTES, MAX_SUBMISSION_FILES, PAPER_COMMIT)
 from . import fingerprint
 from . import team
-from .axes import (AXES, CHANGEABLE, changed, completeness_level, config_sha256, derive_axes, files_manifest,
+from .axes import (AXES, CHANGEABLE, FIELD_AXIS, MAY_FOLLOW, changed, completeness_level, config_sha256, derive_axes, files_manifest,
                    flatten, recompute_kind)
 from .schema import check_file
 from . import redact
@@ -154,8 +154,13 @@ class Ctx:
                            released_sha=facts["prompt"], completeness=completeness_level(rc.dir),
                            repeats=self.repeats_of(rc))
         changes = changed(run, axes=axes, task_wall=facts["wall"], task_feedback=facts["feedback"])
-        kind = recompute_kind(run, changes=changes, experiment=run.get("experiment"))
+        kind = recompute_kind(run, changes=changes, experiment=self.plan_of(run))
         return kind, axes, changes
+
+    def plan_of(self, run: dict) -> dict | None:
+        """The plan this run belongs to: experiment.json, when the run names it."""
+        exp = self.experiment
+        return exp if isinstance(exp, dict) and run.get("experiment") is not None and run["experiment"] == exp.get("experiment") else None
 
     def repeats_of(self, rc: RunCtx) -> int:
         """How many runs of this submission share this run's task and config (the cell)."""
@@ -627,8 +632,11 @@ def c_run_fingerprints(ctx: Ctx):
         other = fingerprint.served_models(rc.dir) - {run["model"]}
         if other:
             out.append(_f("run.served_model", FLAG, f"{rc.id}: the server called the model {sorted(other)[0]!r}, the run says {run['model']!r}"))
+        logged = fingerprint.max_turns(rc.dir)
+        if logged is not None and logged != run["budget_turns"]:
+            out.append(_f("run.fingerprints", FAIL, f"{rc.id}: budget_turns is {run['budget_turns']}, the log says {logged}"))
         launch = in_log["launch_prompt_sha256"]
-        if launch and run["kind"] == "fixed" and launch != ctx.bench().launch_prompt_sha256(run["budget_turns"]):
+        if launch and (run["kind"] == "fixed" or run["kind"] == "experiment" and run["axes"].get("M") == "paper prompt") and launch != ctx.bench().launch_prompt_sha256(run["budget_turns"]):
             out.append(_f("run.fingerprints", FAIL, f"{rc.id}: the launch prompt is not the benchmark's own"))
         return out or [_f("run.fingerprints", PASS, f"{rc.id}: fingerprints follow the log, harness {fingerprint.verified(run['harness'], rc.dir)}")]
     return _per_run(ctx, "run.fingerprints", fn)
@@ -823,22 +831,32 @@ def c_experiment(ctx: Ctx):
     axis = exp.get("axis_changed")
     if axis not in CHANGEABLE:
         out.append(_f("experiment", FAIL, f"axis_changed {axis!r} is not one of {CHANGEABLE}"))
+    if FIELD_AXIS.get(field) != axis:
+        out.append(_f("experiment", FAIL, f"field_changed {field!r} belongs to {FIELD_AXIS.get(field) or 'no axis that may change'}, not to {axis!r}"))
     follows = [f["field"] for f in exp.get("follows_from", [])]
     moved_axes = {f["axis"] for f in exp.get("follows_from", [])}
+    second = [f"{f['field']} ({f['axis']})" for f in exp.get("follows_from", []) if f["axis"] not in MAY_FOLLOW.get(axis, {}).get(f["field"], "")]
+    if second:
+        out.append(_f("experiment", FAIL, f"follows_from holds what does not follow from axis {axis} by necessity: {second[:4]}. That is a second factor"))
     expected_held = [a for a in AXES if a != axis and a not in moved_axes]
     if sorted(exp.get("held_fixed", [])) != sorted(expected_held):
         out.append(_f("experiment", FAIL, f"held_fixed must be {expected_held}"))
     if len(exp.get("values", [])) < 2:
         out.append(_f("experiment", FAIL, "values need at least 2 entries"))
+    if axis == "F" and len(exp.get("values", [])) < 3:
+        out.append(_f("experiment", FAIL, "a budget experiment needs 3 or more steps"))
     if exp.get("runs_per_task_and_value", 0) < 3:
         out.append(_f("experiment", FAIL, "runs_per_task_and_value must be 3 or more"))
-    flats = {rc.id: flatten(rc.run) for rc in runs}
+    flats = {rc.id: _compared(rc.run, field) for rc in runs}
     if any(field not in f for f in flats.values()):
         out.append(_f("experiment", FAIL, f"field_changed {field!r} is not a config field of these runs"))
         return out
-    ref = next(iter(flats.values()))
+    refs = {}   # limits and prompts belong to the task, so a run is compared with a run of the same task
+    for rc in runs:
+        refs.setdefault(rc.run["task_id"], flats[rc.id])
     allowed = set([field] + follows)
-    for rid, f in flats.items():
+    for rc in runs:
+        rid, f, ref = rc.id, flats[rc.id], refs[rc.run["task_id"]]
         diff = {k for k in set(f) | set(ref) if f.get(k) != ref.get(k)}
         extra = diff - allowed
         if extra:
@@ -854,6 +872,16 @@ def c_experiment(ctx: Ctx):
     groups: dict[str, list] = {}
     for rc in runs:
         groups.setdefault(json.dumps(flatten(rc.run)[field], sort_keys=True), []).append(rc.run)
+    if sorted({rc.run["task_id"] for rc in runs}) != sorted(set(exp.get("tasks", []))):
+        out.append(_f("experiment", FAIL, "the tasks of the runs differ from the tasks in experiment.json"))
+    if not any(all(not ctx.kind_of(rc)[2] for rc in runs if rc.run in rs) for rs in groups.values()):
+        out.append(_f("experiment", FAIL, "no own baseline: one of the values must be the fixed setup"))
+    over = [rc.id for rc in runs if rc.run["budget_turns"] is not None and rc.run["turns_used"] > rc.run["budget_turns"] + 1]   # Claude Code may count one more
+    if over:
+        out.append(_f("experiment", FAIL, f"more turns used than the declared budget: {over[:3]}"))
+    held = [a for a in expected_held if a not in "JK" and any(rc.run["axes"].get(a) != runs[0].run["axes"].get(a) for rc in runs if rc.run["task_id"] == runs[0].run["task_id"])]
+    if held:
+        out.append(_f("experiment", FAIL, f"axes that should be held fixed differ: {held}"))
     task_sets = {}
     for v, rs in groups.items():
         counts: dict[str, int] = {}
@@ -876,6 +904,14 @@ def c_experiment(ctx: Ctx):
         except ValueError:
             out.append(_f("experiment", FAIL, "planned_at is not a UTC time"))
     return out or [_f("experiment", PASS, f"{field}: {len(values)} values, same tasks and repeats, one factor")]
+
+
+def _compared(run: dict, field: str) -> dict:
+    """The compared fields of a run. A sampling seed that is just the run's own sample number is no setting."""
+    flat = flatten(run)
+    if field != "config.sampling_seed" and flat["config.sampling_seed"] == run["seed"]:
+        flat["config.sampling_seed"] = "same_as_sample"
+    return flat
 
 
 def _first_run_start(ledgers) -> float | None:

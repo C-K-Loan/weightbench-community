@@ -25,6 +25,18 @@ CONFIG_KEYS = ("temperature", "top_p", "sampling_seed", "max_output_tokens", "sy
 MODEL_SETTINGS = ("temperature", "top_p", "sampling_seed", "max_output_tokens")
 NETWORK_TOOLS = ("WebFetch", "WebSearch")
 CHANGEABLE = ("B", "C", "D", "F", "G", "M", "model_settings")
+# Which axis a config field belongs to, for the field an experiment names.
+FIELD_AXIS = {"condition": "C", "config.feedback_limit": "C", "config.tools": "D", "config.tools_changed": "D", "config.harness_variant": "D",
+              "budget_turns": "F", "budget_tokens": "F", "config.team_topology": "G", "formation": "G", "n_agents": "G", "config.team_messaging": "G",
+              "prompt_sha256": "M", "config.prompt_additions": "M", "config.system_prompt_sha256": "M", "config.role_prompts_sha256": "M",
+              **{f"config.{k}": "model_settings" for k in MODEL_SETTINGS}}
+# What may change by necessity with an axis (follows_from): field -> axis letters. Anything else is a second factor.
+MAY_FOLLOW = {
+    "C": {"condition": "C", "config.feedback_limit": "C"},
+    "D": {"config.tools": "D", "config.tools_changed": "D", "config.harness_variant": "D"},
+    "G": {"n_agents": "G", "formation": "G", "config.team_messaging": "G", "config.role_prompts_sha256": "GM"},
+    "M": {"prompt_sha256": "M", "config.prompt_additions": "ME", "config.system_prompt_sha256": "M", "config.role_prompts_sha256": "M"},
+}
 FIXED_AXES = {"B": "llm", "H": "forbidden", "I": "hidden", "J": "CI", "L": None}
 
 
@@ -127,8 +139,17 @@ def changed(run: dict, *, axes: dict, task_wall: int, task_feedback: dict) -> li
     return out
 
 
-def recompute_kind(run: dict, *, changes: list[str], experiment: str | None) -> str:
+def experiment_axes(exp: dict) -> set[str]:
+    """The axes a plan may move: the declared one, and those of the fields that follow from it by necessity."""
+    axis, may = exp.get("axis_changed"), MAY_FOLLOW.get(exp.get("axis_changed"), {})
+    follows = [f for f in exp.get("follows_from") or [] if isinstance(f, dict)]
+    return {axis} | {f["axis"] for f in follows if f.get("axis") and f["axis"] in may.get(f.get("field"), "")}
+
+
+def recompute_kind(run: dict, *, changes: list[str], experiment: dict | None) -> str:
     """fixed, experiment or test (contract section 7), for the fixed setup's own rules.
+
+    `experiment` is the plan (experiment.json) this run belongs to. Its baseline runs change nothing and are part of the experiment.
 
     Rejections (H, I, full network, sandbox off) are not decided here: they are checks.
     """
@@ -138,11 +159,9 @@ def recompute_kind(run: dict, *, changes: list[str], experiment: str | None) -> 
         return "test"
     if run["n_agents"] > 1 and run["budget_turns"] is not None and run["turns_used"] > run["budget_turns"]:
         return "test"
-    if not changes:
-        return "fixed"
-    if len(changes) == 1 and experiment:
-        return "experiment"
-    return "test"
+    if experiment:
+        return "experiment" if set(changes) <= experiment_axes(experiment) else "test"
+    return "test" if changes else "fixed"
 
 
 def completeness_level(run_dir: Path) -> str:

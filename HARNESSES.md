@@ -86,3 +86,4 @@ A fleet or team tool of your own is fine as a separate, marked row. It is not a 
 | 1.2 | ends its log properly in every case, survives broken server answers, holds the time limit and memory with endless output and background jobs, forgets steps only when the text really is too long, keeps ``` inside a heredoc |
 | 1.3 | never runs a command that was cut off, keeps ``` in the middle of a line |
 | 1.4 | tries again after a broken error message, survives odd fields in an answer |
+| 1.5 | `MAX_TURNS=100` in front of the start command sets another turn limit, for budget experiments. The loop itself is unchanged |

@@ -2,7 +2,7 @@
 name: benchmark-participation
 description: Run WeightBench (arXiv 2611.18553) with an AI agent, label it with the 13 experiment design axes and its full config, design a one-factor experiment, and submit complete run folders as a pull request to the shared Hugging Face dataset. Use when asked to take part in the benchmark, test a model or an agent team on it, plan or label a WeightBench experiment, check whether a run is valid and comparable, or package and submit traces.
 metadata:
-  version: "1.2.0"
+  version: "1.3.0"
 ---
 
 # Benchmark participation
@@ -17,7 +17,7 @@ Work in this order: **Agree → Plan → Set up → Run → Check → Package �
 
 **First, the dry run.** Before any real run, do `python -m wbc dummy --send` once (any Python with `huggingface_hub==2.7.0`, for example a small venv of its own, and a Hugging Face login; no model, no compute; only this step needs that version). It opens a pull request with a ready-made dummy; the bot checks it, answers after about 3 minutes and closes it. If the answer comes, the login and the way in work. It never reaches the board.
 
-**Version.** This is version 1.2.0 of the skill; `skill/CHANGELOG.md` says what changed. Before you start, compare with the newest one: `curl -s https://raw.githubusercontent.com/C-K-Loan/weightbench-community/main/skill/SKILL.md | grep -m1 version:`. If yours is older, run `git pull` in the weightbench-community folder first. Do not switch versions in the middle of an experiment. `wbc pack` writes the version into `submission.json` as `skill_version`.
+**Version.** This is version 1.3.0 of the skill; `skill/CHANGELOG.md` says what changed. Before you start, compare with the newest one: `curl -s https://raw.githubusercontent.com/C-K-Loan/weightbench-community/main/skill/SKILL.md | grep -m1 version:`. If yours is older, run `git pull` in the weightbench-community folder first. Do not switch versions in the middle of an experiment. `wbc pack` writes the version into `submission.json` as `skill_version`.
 
 **Status.** The shared dataset is `CKL/weightbench-inbox` and it is public. Everything you send is public at once, so get your human's yes before you submit.
 
@@ -90,7 +90,7 @@ Every run gets one value per axis, A to M, in `run.json` under `axes`. Use the w
 | **C** Feedback | How often may it run the network? | `none`, `k runs`, `unlimited` | the task's own limit, never a score: `k runs`, or `none` where the task allows no runs. `pack` fills it in | a lower limit, `none`, or another access condition | `--condition` |
 | **D** Tools | What can it use? | `none`, `sandbox`, `full` | `sandbox`, stock tools | a tool added or removed, a harness setting | your wrapper |
 | **E** Knowledge | What help is in the prompt? | `spec`, `hint`, `data` | `spec` | only through M: hints give `hint`, examples give `data` | see M |
-| **F** Budget | What stops it? | `turns`, `tokens`, `time`, `cost`, `passes`, `none` | `turns` (200) and the task's `time` limit | another number of turns, in at least 3 steps | `--max-turns` |
+| **F** Budget | What stops it? | `turns`, `tokens`, `time`, `cost`, `passes`, `none` | `turns` (200) and the task's `time` limit | another number of turns, in at least 3 steps | `--max-turns`; with our start script `MAX_TURNS=100 bash .../run_task.sh ...` |
 | **G** Team | One agent or several? | `single`, `parallel`, `roles`, `hierarchy`, `relay`, `peer` | `single` | any team, with one shared budget | `--agent cmd` that starts the team |
 | **H** Training | Is gradient fitting allowed? | `forbidden`, `allowed`, `is the method` | `forbidden` | no. Fixed for everyone | |
 | **I** Test | Is it separate from the feedback? | `hidden`, `public`, `reused`, `same` | `hidden` | no. Fixed for everyone | |
@@ -117,7 +117,7 @@ An ablation is nothing more than: track the config, then filter and compare. So 
 
 1. **Write one question** a number can answer. "Do two agents score higher than one, with the same total budget?"
 2. **Change one config field**, on one axis out of B, C, D, F, G, M, or one model setting (temperature, sampling, output limit). Name the field. Everything else stays equal. If two fields must change, split it into two experiments.
-3. **List what must change with it.** A team cannot have one agent: `n_agents`, `formation`, role prompts and messaging follow. Hints in the prompt move axis E. Write these in `follows_from`. Nothing else may differ.
+3. **List what must change with it.** A team cannot have one agent: `n_agents`, `formation`, role prompts and messaging follow. Hints in the prompt move axis E. Write each in `follows_from` with its field and its axis letter. Only what follows by necessity is accepted there: anything else is a second factor. Nothing else may differ.
 4. **Choose tasks where a difference can show**, and fix the runs. A task that always gives 0 or always gives 1 cannot show one. `TR02-SUPER-001` scores 1.0 by doing nothing. At least 3 runs per task and value, the same tasks and the same number of repeats on both sides. Run your own baseline with the same model on the same machine, through the same wrapper, and alternate the two setups.
 5. **Say what would prove you wrong**, before the first run. For example: "wrong if the 95% range of the difference includes 0".
 6. **Save the plan as `experiment.json`** before the first counted run. Do not change it afterwards. Add a dated note if something goes wrong.
@@ -129,7 +129,8 @@ An ablation is nothing more than: track the config, then filter and compare. So 
   "axis_changed": "G",
   "field_changed": "config.team_topology",
   "values": ["single", "roles"],
-  "follows_from": ["n_agents", "formation", "config.team_messaging", "config.role_prompts_sha256 (axis M: role prompts)"],
+  "follows_from": [{"field": "n_agents", "axis": "G"}, {"field": "formation", "axis": "G"},
+                   {"field": "config.team_messaging", "axis": "G"}, {"field": "config.role_prompts_sha256", "axis": "M"}],
   "held_fixed": ["A", "B", "C", "D", "E", "F", "H", "I", "J", "K", "L"],
   "tasks": ["TR01-BKD-002", "TR02-CTRL-004", "TR04-GAME-002"],
   "runs_per_task_and_value": 3,
@@ -142,7 +143,19 @@ An ablation is nothing more than: track the config, then filter and compare. So 
 
 `held_fixed` lists the other 12 letters, minus any letter that `follows_from` moves (here M).
 
-**Your declaration is checked.** Intake compares every config field of your runs. If a second field differs that is not in `follows_from`, or the declared field does not differ, or a compared field is `"unknown"`, the runs are kept as `test`. The view then lists every field that differs and does not call it an ablation. The same happens with no own baseline, or a plan dated after the first run.
+**Your declaration is checked.** Intake compares every config field of your runs. If a second field differs that is not in `follows_from`, or the declared field does not differ, or a compared field is `"unknown"`, the runs are kept as `test`. The view then lists every field that differs and does not call it an ablation. The same happens with no own baseline, or a plan dated after the first run. For the budget (F) the check wants at least 3 steps.
+
+**Pack both sides together.** One submission holds the baseline runs and the changed runs. Put the plan into `meta.json` as `experiment`, and say under `setups` which runs had which setting. Every run must fit exactly one pattern; everything not named there is the same for all:
+
+```json
+{"setups": [
+  {"runs": "__r6[2-4]$"},
+  {"runs": "__r7[2-4]$", "budget_turns": 100},
+  {"runs": "__r8[2-4]$", "budget_turns": 50}
+]}
+```
+
+Then `python -m wbc pack <runs dir> --kind experiment ...` and `python -m wbc check`. What the harness writes into its log (team, model settings, turn limit) is read from there and needs no entry; the log wins. One of the values must be the fixed setup: that is your baseline. Leave `sampling_seed` at `same_as_sample`.
 
 **Teams get no extra budget.** The limit counts for the whole team (`budget_scope: team`): turns and working time are added up over all agents. Tokens are logged. Everyone gets the same task text; only role prompts may differ. Keep every message between agents. A limit per agent makes the runs a `test`.
 
