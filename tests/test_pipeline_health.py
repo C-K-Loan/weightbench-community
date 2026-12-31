@@ -445,3 +445,25 @@ def test_backfill_takes_only_what_is_stored_and_writes_only_when_asked(tmp_path)
     assert rows[1]["quarantined"] is True and "valid" not in rows[1] and "score_raw" not in rows[1] and "valid" not in rows[2]
     got = {e["pr"]: (e["lo"], e["hi"]) for e in _board(hub, "board", "data/board.json")["entries"]}
     assert got == {3: (None, None), 7: (0.0, 0.0)}
+
+
+def test_a_silent_server_does_not_block_a_hub_call_for_ever(monkeypatch):
+    """The library's own default is to wait without limit; HFHub puts a limit on every request, also where the library passes None."""
+    hf_utils = pytest.importorskip("huggingface_hub.utils")
+    import socket
+    silent = socket.create_server(("127.0.0.1", 0))        # accepts, never answers
+    url = f"http://127.0.0.1:{silent.getsockname()[1]}"
+    monkeypatch.setitem(hubmod.HF_WAIT, "read", 0.5)
+    try:
+        for own in ({}, {"timeout": None}):
+            hubmod.HFHub("me")._api()
+            hubmod.HFHub("me")._api()                       # added once, not once per call
+            client = hf_utils.get_session()
+            assert client.event_hooks["request"].count(hubmod._fill_limit) == 1
+            began = time.time()
+            with pytest.raises(Exception, match="(?i)timed out|timeout"):
+                client.get(url, **own)
+            assert time.time() - began < 5
+    finally:
+        silent.close()
+        hf_utils.close_session()

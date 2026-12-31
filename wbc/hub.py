@@ -236,6 +236,28 @@ class LocalHub:
         self._write_meta(repo, num, meta)
 
 
+HF_WAIT = {"connect": 30.0, "read": 180.0, "write": 180.0, "pool": 60.0}
+
+
+def _limit_waiting() -> None:
+    """huggingface_hub waits forever when the server goes silent (the watcher hung on this on 2026-12-31). Every request without
+    a time limit of its own gets one; a request that runs into it fails like any other network error and is tried again."""
+    try:
+        from huggingface_hub.utils import get_session  # lazy
+    except ImportError:
+        return
+    client = get_session()
+    hooks = getattr(client, "event_hooks", None)
+    if hooks is None or _fill_limit in hooks.get("request", []):
+        return
+    client.event_hooks = {**hooks, "request": [*hooks.get("request", []), _fill_limit]}
+
+
+def _fill_limit(request) -> None:
+    own = request.extensions.get("timeout") or {}
+    request.extensions = {**request.extensions, "timeout": {k: v if own.get(k) is None else own[k] for k, v in HF_WAIT.items()}}
+
+
 class HFHub:
     """Hugging Face hub. Reading was tried on a public dataset; writing has never been tried. Chosen only with --hub hf:<owner>.
 
@@ -249,6 +271,7 @@ class HFHub:
 
     def _api(self):
         from huggingface_hub import HfApi  # lazy: not needed for LocalHub
+        _limit_waiting()
         return HfApi()
 
     def _id(self, repo: str) -> str:
@@ -284,6 +307,7 @@ class HFHub:
 
     def download_pr(self, repo, num, sha, dest) -> None:
         from huggingface_hub import snapshot_download  # lazy
+        _limit_waiting()
         if not re.fullmatch(r"[0-9a-f]{40}", sha or ""):
             raise HubError(f"bad commit id {sha!r}")
         now = self._api().repo_info(self._id(repo), repo_type=_kind(repo), revision=f"refs/pr/{int(num)}").sha
@@ -321,6 +345,7 @@ class HFHub:
 
     def read(self, repo, path, revision=None):
         from huggingface_hub import hf_hub_download  # lazy
+        _limit_waiting()
         from huggingface_hub.errors import RemoteEntryNotFoundError
         # asking for the revision first fails when the hub is away; by its own the library would hand out an old cached copy
         revision = revision or self.head(repo)
