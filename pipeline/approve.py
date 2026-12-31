@@ -98,12 +98,12 @@ def already_in(rep: dict, rows: list[bytes]) -> str | None:
     for run in rep["runs"]:
         for key in [] if run["infra"] else run_keys(rep["author"], run.get("system_sha256"), run["run_id"], run.get("log_sha256")):
             if key in seen:
-                return (f"run {run['run_id']} is already in the dataset: {seen[key]}. New runs need new sample numbers. "
+                return (f"run {common.quoted(run['run_id'], 160)} is already in the dataset: {common.quoted(seen[key])}. New runs need new sample numbers. "
                         "To correct an accepted submission, open an issue on GitHub first; a maintainer then takes the old one out")
     return None
 
 
-def approve(hub, pr: int, by: str, *, own_runs: bool, tmp_dir: Path, now: str | None = None) -> dict:
+def approve(hub, pr: int, by: str, *, own_runs: bool, tmp_dir: Path, now: str | None = None, allow_fewer: bool = False) -> dict:
     now = now or common.utc_now()
     meta = _meta(hub, pr)
     if meta["status"] != "open":
@@ -148,25 +148,42 @@ def approve(hub, pr: int, by: str, *, own_runs: bool, tmp_dir: Path, now: str | 
     files = {f"{rel_root}/{rel}": sub / rel for rel in _tree_hashes(sub)}
     tmp_dir.mkdir(parents=True, exist_ok=True)
     index = tmp_dir / "index.jsonl"  # the table of the dataset: one row per run
-    rows = [line for line in (hub.read("runs", "index.jsonl") or b"").splitlines() if line.strip()]
-    rows = [line for line in rows if not json.loads(line)["path"].startswith(rel_root + "/")]  # a second try replaces its own rows
-    why = already_in(rep, rows)
-    if why:
-        raise Refused(why)
-    new = [index_row(run, rep, sub, rel_root, now) for run in rep["runs"]]
-    index.write_bytes(b"".join(line + b"\n" for line in rows) + b"".join(json.dumps(r, sort_keys=True).encode() + b"\n" for r in new))
-    hub.commit("runs", {**files, "index.jsonl": index}, f"approve {entry_id} (pull request {pr})")
-    entry["status"] = "approved"
-    entry["approved_at"] = now
-    entry["approved_by"] = by
-    entry["trace_path"] = rel_root
-    entry |= entry_taxonomy([json.loads((sub / "runs" / r["run_id"] / "run.json").read_text()) for r in rep["runs"]])
-    sides = experiment_sides(new)
-    if sides:
-        entry["experiment"] = sides
-    note = f"approved {entry_id} by {by}" + (" (own runs)" if own_runs else "")
-    common.add_change(board, note)
-    common.write_board(hub, board, f"approved: {entry_id}", tmp_dir / "board")
+
+    def add_rows() -> list[dict]:
+        rev = hub.head("runs")
+        old = [line for line in (hub.read("runs", "index.jsonl", rev) or b"").splitlines() if line.strip()]
+        rows = [line for line in old if not json.loads(line)["path"].startswith(rel_root + "/")]  # a second try replaces its own rows
+        why = already_in(rep, rows)
+        if why:
+            raise Refused(why)
+        new = [index_row(run, rep, sub, rel_root, now) for run in rep["runs"]]
+        if len(rows) + len(new) < len(old) and not allow_fewer:
+            raise Refused(f"the index would shrink from {len(old)} to {len(rows) + len(new)} rows; not written (--allow-fewer)")
+        index.write_bytes(b"".join(line + b"\n" for line in rows) + b"".join(json.dumps(r, sort_keys=True).encode() + b"\n" for r in new))
+        hub.commit("runs", {**files, "index.jsonl": index}, f"approve {entry_id} (pull request {pr})", parent=rev)
+        return new
+
+    new = common.retry_moved(add_rows)
+
+    def mark() -> None:
+        rev = hub.head(common.BOARD_REPO)
+        board = common.read_board(hub, rev)
+        entry = next((e for e in board["entries"] if e["id"] == entry_id), None)
+        if entry is None or entry["status"] != "pending" or entry["pr"] != pr:
+            raise Refused("the pending board entry changed during the approval; approve again")
+        entry["status"] = "approved"
+        entry["approved_at"] = now
+        entry["approved_by"] = by
+        entry["trace_path"] = rel_root
+        entry |= entry_taxonomy([json.loads((sub / "runs" / r["run_id"] / "run.json").read_text()) for r in rep["runs"]])
+        sides = experiment_sides(new)
+        if sides:
+            entry["experiment"] = sides
+        note = f"approved {entry_id} by {by}" + (" (own runs)" if own_runs else "")
+        common.add_change(board, note)
+        common.write_board(hub, board, f"approved: {entry_id}", tmp_dir / "board", parent=rev, allow_fewer=allow_fewer)
+
+    common.retry_moved(mark)
     hub.close_pr(common.INBOX, pr, clean_text(f"accepted by {by} at {meta['sha'][:12]}: runs are in the dataset, the entry is on the board", 200))
     return {"action": "approved", "id": entry_id, "pr": pr, "trace_path": rel_root, "own_runs": own_runs}
 
@@ -177,13 +194,18 @@ def reject(hub, pr: int, by: str, reason: str, *, tmp_dir: Path, now: str | None
     if not reason:
         raise Refused("a rejection needs a reason")
     is_open = any(p["num"] == pr and p["status"] == "open" for p in hub.list_prs(common.INBOX))
-    board = common.read_board(hub)
-    gone = [e["id"] for e in board["entries"] if e["pr"] == pr and e["status"] == "pending"]
-    if not is_open and not gone:
-        raise Refused(f"pull request {pr} is not open and has no pending entry")
-    board["entries"] = [e for e in board["entries"] if not (e["pr"] == pr and e["status"] == "pending")]
-    common.add_change(board, f"rejected pull request {pr} by {by}: {reason}")
-    common.write_board(hub, board, f"rejected: pull request {pr}", tmp_dir / "board")
+    def remove() -> list[str]:
+        rev = hub.head(common.BOARD_REPO)
+        board = common.read_board(hub, rev)
+        gone = [e["id"] for e in board["entries"] if e["pr"] == pr and e["status"] == "pending"]
+        if not is_open and not gone:
+            raise Refused(f"pull request {pr} is not open and has no pending entry")
+        board["entries"] = [e for e in board["entries"] if not (e["pr"] == pr and e["status"] == "pending")]
+        common.add_change(board, f"rejected pull request {pr} by {by}: {reason}")
+        common.write_board(hub, board, f"rejected: pull request {pr}", tmp_dir / "board", parent=rev)
+        return gone
+
+    gone = common.retry_moved(remove)
     if is_open:
         hub.comment(common.INBOX, pr, f"rejected by {by}: {reason}")
         hub.close_pr(common.INBOX, pr, reason)
@@ -197,6 +219,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--by", required=True)
     ap.add_argument("--own-runs", action="store_true")
     ap.add_argument("--reject", default=None, metavar="REASON")
+    ap.add_argument("--allow-fewer", action="store_true", help="allow the index or the approved entries to get fewer")
     a = ap.parse_args(argv)
     if not common.user_ok(a.by):
         print(json.dumps({"status": "refused", "note": "--by is not a valid user name"}))
@@ -207,7 +230,7 @@ def main(argv: list[str] | None = None) -> int:
             if a.reject is not None:
                 result = reject(hub, a.pr, a.by, a.reject, tmp_dir=Path(tmp))
             else:
-                result = approve(hub, a.pr, a.by, own_runs=a.own_runs, tmp_dir=Path(tmp))
+                result = approve(hub, a.pr, a.by, own_runs=a.own_runs, tmp_dir=Path(tmp), allow_fewer=a.allow_fewer)
     except Refused as e:
         print(json.dumps({"status": "refused", "note": str(e)}))
         return common.EXIT_REFUSED

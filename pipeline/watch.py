@@ -7,7 +7,11 @@
 command would be `gh workflow run verify.yml -f pr={num} -f sha={sha} -f author={author}`; this module never calls gh itself.
 Limit: at most 3 open pull requests per author. The 4th and later (by number) are not started; the author is
 commented once per pull request.
-State: a JSON file {"started": {"<num>": "<sha>"}, "over_limit": ["<num>"]}, written atomically.
+Turns: the author served longest ago goes next, with their oldest pull request. The list is read again after every check.
+A start that fails is our fault (GitHub, pip, the benchmark repo, the hub): it does not count as one of the author's checks,
+and it is tried again after growing pauses for 24 hours.
+State: a JSON file {"started": {"<num>": "<sha>"}, "over_limit": ["<num>"], ...}, written atomically. A file that cannot be
+read is kept as <name>.broken-<time> and the state is built again from what the hub shows.
 """
 from __future__ import annotations
 
@@ -24,12 +28,47 @@ from pipeline import common
 
 MAX_OPEN_PER_AUTHOR = 3
 MAX_CHECKS_PER_DAY = 12  # per author
+MAINTAINER, MAINTAINER_CHECKS_PER_DAY = "CKL", 40  # our own tests do not wait
+RETRY_FIRST, RETRY_MAX, RETRY_FOR = 60, 3600, 86400  # seconds: first pause (doubles), longest pause, then we give up
+TELL_AFTER = 3  # failures of ours before the contributor is told
 
 
-def load_state(path: Path) -> dict:
-    if not path.exists():
-        return {"started": {}, "over_limit": []}
-    state = json.loads(path.read_text(encoding="utf-8"))
+def rebuild_state(hub) -> dict:
+    """Which open pull requests are done at their commit: a stored report or answer for it, or a comment of ours that
+    names it. When in doubt it is checked again. Fails when the hub cannot be reached: then nothing is started."""
+    state = {"started": {}, "over_limit": [], "told_to_wait": []}
+    for p in hub.list_prs(common.INBOX):
+        if p["status"] != "open":
+            continue
+        num, sha = int(p["num"]), str(p["sha"])
+        said = hub.comments(common.INBOX, num)
+        report = hub.read(common.BOARD_REPO, f"reports/{num}.json")
+        marks = [hub.read(common.BOARD_REPO, f"reports/{num}.{m}") or b"" for m in ("commented", "told")]
+        try:
+            reported = json.loads(report)["sha"] == sha if report else False
+        except (ValueError, KeyError, TypeError):
+            reported = False
+        if reported or sha.encode() in [m.strip() for m in marks] or any(sha[:12] in t for t in said):
+            state["started"][str(num)] = sha
+        if any(t.startswith("not checked: more than") for t in said):
+            state["over_limit"].append(str(num))
+        if any(t.startswith("in the queue:") for t in said):
+            state["told_to_wait"].append(str(num))
+    return state
+
+
+def load_state(path: Path, hub=None) -> dict:
+    state = None
+    if path.exists():
+        try:
+            state = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(state, dict):
+                raise ValueError("not an object")
+        except ValueError:
+            state = None
+            os.replace(path, path.with_name(f"{path.name}.broken-{int(time.time())}"))
+    if state is None:  # no file and a broken one beside it: an earlier rebuild did not get to the end
+        state = rebuild_state(hub) if any(path.parent.glob(path.name + ".broken-*")) else {}
     state.setdefault("started", {})
     state.setdefault("over_limit", [])
     return state
@@ -38,7 +77,10 @@ def load_state(path: Path) -> dict:
 def save_state(path: Path, state: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(state, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(json.dumps(state, indent=1, sort_keys=True) + "\n")
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(tmp, path)
 
 
@@ -48,50 +90,99 @@ def argv_for(template: list[str], num: int, sha: str, author: str = "") -> list[
 
 
 def cycle(hub, state: dict, template: list[str], timeout: int = 120, save=lambda: None) -> list[dict]:
-    """One pass over the open pull requests. Mutates state. Returns what was done (for logs and tests)."""
+    """Start every check that is due, authors in turn. Mutates state. Returns what was done (for logs and tests)."""
     actions: list[dict] = []
-    opened = sorted((p for p in hub.list_prs(common.INBOX) if p["status"] == "open"), key=lambda p: p["num"])
-    seen_per_author: dict[str, int] = {}
-    for p in opened:
-        num, sha, author = int(p["num"]), str(p["sha"]), str(p["author"])
-        seen_per_author[author] = seen_per_author.get(author, 0) + 1
-        if seen_per_author[author] > MAX_OPEN_PER_AUTHOR:
-            if str(num) not in state["over_limit"]:
-                state["over_limit"].append(str(num))
-                save()
-                hub.comment(common.INBOX, num, f"not checked: more than {MAX_OPEN_PER_AUTHOR} open pull requests "
-                                               "from this author; close one first")
-            actions.append({"action": "over_limit", "num": num})
-            continue
-        if state["started"].get(str(num)) == sha:
-            continue
+    tried: set[tuple] = set()
+    over: set[int] = set()
+    failed = state.setdefault("failed", {})
+    served = state.setdefault("served", {})
+    while True:
+        try:
+            opened = sorted((p for p in hub.list_prs(common.INBOX) if p["status"] == "open"), key=lambda p: p["num"])
+        except Exception as e:
+            if not tried:
+                raise
+            return actions + [{"action": "error", "why": f"{type(e).__name__}: {str(e)[:200]}"}]
+        seen_per_author: dict[str, int] = {}
+        queue = []
+        for p in opened:
+            num, sha, author = int(p["num"]), str(p["sha"]), str(p["author"])
+            seen_per_author[author] = seen_per_author.get(author, 0) + 1
+            if seen_per_author[author] > MAX_OPEN_PER_AUTHOR:
+                if num not in over:
+                    over.add(num)
+                    if str(num) not in state["over_limit"]:
+                        state["over_limit"].append(str(num))
+                        save()
+                        hub.comment(common.INBOX, num, f"not checked: more than {MAX_OPEN_PER_AUTHOR} open pull requests "
+                                                       "from this author; close one first")
+                    actions.append({"action": "over_limit", "num": num})
+                continue
+            if state["started"].get(str(num)) == sha or (num, sha) in tried:
+                continue
+            wait = failed.get(f"{num}:{sha}")
+            if isinstance(wait, dict) and wait["next"] > time.time():
+                continue
+            queue.append((served.get(author, 0), num, sha, author))
+        if not queue:
+            return actions
+        _, num, sha, author = min(queue)
+        tried.add((num, sha))
+        limit = MAINTAINER_CHECKS_PER_DAY if author == MAINTAINER else MAX_CHECKS_PER_DAY
         day = [t for t in state.setdefault("checks", {}).get(author, []) if t > time.time() - 86400]
-        if len(day) >= MAX_CHECKS_PER_DAY:
+        if len(day) >= limit:
             if str(num) not in state.setdefault("told_to_wait", []):
                 state["told_to_wait"].append(str(num))
                 save()
-                hub.comment(common.INBOX, num, f"in the queue: we run at most {MAX_CHECKS_PER_DAY} checks per author in 24 hours. "
+                hub.comment(common.INBOX, num, f"in the queue: we run at most {limit} checks per author in 24 hours. "
                                                "This one starts by itself later, you do not have to do anything")
                 actions.append({"action": "waits", "num": num, "why": "checks per day used up"})
             continue
-        state["checks"][author] = day + [time.time()]
+        start = time.time()
+        state["checks"][author] = day + [start]
+        served[author] = start
+        save()  # before the start: when the state cannot be written, nothing is started
         argv = argv_for(template, num, sha, author)
         try:
             rc = subprocess.run(argv, shell=False, timeout=timeout, check=False).returncode
         except (OSError, subprocess.TimeoutExpired) as e:
             rc = f"{type(e).__name__}"
         key = f"{num}:{sha}"
-        tries = state.setdefault("failed", {}).get(key, 0) + 1
-        if rc == 0 or tries >= 3:                             # once per (num, sha); a failed start gets 3 tries
+        if rc == 0:
             state["started"][str(num)] = sha
-            state["failed"].pop(key, None)
-            if rc != 0:
-                hub.comment(common.INBOX, num, "The check could not run, and this is not your fault. The maintainers have to look at it; pushing a new commit starts it again.")
+            failed.pop(key, None)
         else:
-            state["failed"][key] = tries
+            state["checks"][author] = day  # our failure is not one of the author's checks
+            was = failed.get(key)
+            was = was if isinstance(was, dict) else {"tries": was or 0, "first": start}
+            tries = was["tries"] + 1
+            failed[key] = {"tries": tries, "first": was["first"],
+                           "next": time.time() + min(RETRY_FIRST * 2 ** min(tries - 1, 20), RETRY_MAX)}
+            if tries == TELL_AFTER:  # once; the next tries say nothing
+                save()
+                try:
+                    hub.comment(common.INBOX, num, "The check could not run yet. This is a problem on our side, not yours. "
+                                                   "We try again by ourselves for 24 hours, you do not have to do anything.")
+                except Exception as e:
+                    actions.append({"action": "error", "why": f"comment on {num}: {type(e).__name__}"})
+            if time.time() - was["first"] >= RETRY_FOR:
+                hub.comment(common.INBOX, num, f"The check could not run at {sha[:12]}, and this is not your fault. The maintainers "
+                                               "have to look at it; pushing a new commit starts it again.")
+                state["started"][str(num)] = sha
+                failed.pop(key)
         save()
         actions.append({"action": "started", "num": num, "sha": sha, "rc": rc})
-    return actions
+
+
+def remove_leftovers(template: list[str]) -> None:
+    """What a gh_run that was killed left behind, taken from the --repo and --work of the start command."""
+    if "pipeline.gh_run" not in template:
+        return
+    opt = dict(zip(template, template[1:]))
+    if "--repo" in opt and "--work" in opt:
+        from pipeline import gh_run
+        for name in gh_run.cleanup(opt["--repo"], Path(opt["--work"])):
+            print(json.dumps({"action": "removed", "leftover": name}), flush=True)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -111,17 +202,34 @@ def main(argv: list[str] | None = None) -> int:
     state_path = Path(a.state)
     cycles = 1 if a.once else a.cycles
     n = 0
+    try:
+        remove_leftovers(template)
+    except Exception as e:  # tidying up never keeps the watcher from starting
+        print(json.dumps({"action": "error", "why": f"leftovers: {type(e).__name__}: {str(e)[:200]}"}), flush=True)
+    state = None
     while True:
-        state = load_state(state_path)
+        actions = []
         try:
+            if state is None:  # read again every time, so a change by hand counts
+                state = load_state(state_path, hub)
             actions = cycle(hub, state, template, a.timeout, lambda: save_state(state_path, state))
-        except Exception as e:  # the hub is away for a moment: the watcher stays up and tries again
+            save_state(state_path, state)
+            state = None
+        except Exception as e:  # the hub is away, the disk is full: the watcher stays up and tries again
             if a.once:
                 raise
-            actions = [{"action": "error", "why": f"{type(e).__name__}: {str(e)[:200]}"}]
-        save_state(state_path, state)
-        for act in actions:
-            print(json.dumps(act, sort_keys=True), flush=True)
+            actions.append({"action": "error", "why": f"{type(e).__name__}: {str(e)[:200]}"})
+            try:
+                if state is not None:
+                    save_state(state_path, state)
+                    state = None
+            except OSError:
+                pass  # kept in memory until it can be written, so no check is repeated
+        try:
+            for act in actions:
+                print(json.dumps(act, sort_keys=True), flush=True)
+        except OSError:
+            pass
         n += 1
         if cycles and n >= cycles:
             return common.EXIT_OK

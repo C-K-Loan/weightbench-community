@@ -205,7 +205,7 @@ def test_watch_template_is_split_without_a_shell():
         == ["-f", "sha=" + "ab" * 20]
 
 
-def test_watch_passes_the_author_and_retries_a_failed_start_three_times(tmp_path):
+def test_watch_passes_the_author_and_pauses_after_a_failed_start(tmp_path):
     from pipeline import watch
     assert watch.argv_for(["a={author}", "{num}"], 7, "ab" * 20, "x{num}") == ["a=x{num}", "7"]
 
@@ -215,7 +215,7 @@ def test_watch_passes_the_author_and_retries_a_failed_start_three_times(tmp_path
             return [{"num": 1, "sha": "ab" * 20, "author": "u", "status": "open"}]
     state = {"started": {}, "over_limit": []}
     runs = [len(watch.cycle(Hub(), state, ["false"])) for _ in range(5)]
-    assert runs == [1, 1, 1, 0, 0]
+    assert runs == [1, 0, 0, 0, 0]   # tried again only after a pause
     state = {"started": {}, "over_limit": []}
     assert [len(watch.cycle(Hub(), state, ["true"])) for _ in range(2)] == [1, 0]
 

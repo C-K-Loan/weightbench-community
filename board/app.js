@@ -111,6 +111,7 @@
       MAIN_TASKS.forEach(function (t) { e.per_task[t] = (first.e.per_task[t] * n + r.e.per_task[t] * m) / (n + m); });
       e.repeats = n + m; e.flagged = (first.e.flagged || 0) + (r.e.flagged || 0); e.n_runs = (first.e.n_runs || 0) + (r.e.n_runs || 0);
       e.infra = (first.e.infra || 0) + (r.e.infra || 0); e.lo = null; e.hi = null;
+      e.unfinished = (first.e.unfinished || 0) + (r.e.unfinished || 0);
       const s1 = first.e.se_runs, s2 = r.e.se_runs;   // only one known: keep it, which is too large rather than too small
       e.se_runs = isNum(s1) && isNum(s2) ? Math.sqrt(Math.pow(n * s1, 2) + Math.pow(m * s2, 2)) / (n + m) : isNum(s1) ? s1 : isNum(s2) ? s2 : null;
       first.e = e; first.pooled = (first.pooled || 1) + 1; first.mean = e.mean = mainMean(e);
@@ -216,6 +217,8 @@
     } else if (r.state === "other") chips.append(chip("dash", "not ranked: " + r.reason));
     const flagged = isNum(e.flagged) ? e.flagged : 0;
     if (flagged > 0) chips.append(chip("bad", flagged + " of " + txt(e.n_runs) + " runs flagged, count 0"));
+    if (e.infra > 0) chips.append(chip("dash", e.infra + " of " + txt(e.n_runs) + " runs not counted, technical failure"));
+    if (e.unfinished > 0) chips.append(chip("dash", e.unfinished + " more started, declared unfinished"));
     if (chips.childNodes.length) nm.append(chips);
 
     const track = el("span", "track c" + (colorOf(r.id) + 1));
@@ -261,7 +264,7 @@
     row("Submitted", txt(e.submitted_at));
     if (r.state !== "pending") row("Approved", txt(e.approved_at) + " by " + txt(e.approved_by));
     row("Trace", r.state === "pending" ? "traces are published after approval" : txt(e.trace_path, "none"));
-    row("Flags", txt(isNum(e.flagged) ? e.flagged : 0) + " flagged, " + txt(isNum(e.infra) ? e.infra : 0) + " infra runs not counted");
+    row("Flags", txt(isNum(e.flagged) ? e.flagged : 0) + " flagged, " + txt(isNum(e.infra) ? e.infra : 0) + " infra runs not counted" + (e.unfinished > 0 ? ", " + e.unfinished + " declared unfinished" : ""));
     row("Author", txt(e.author));
     det.append(dl);
 

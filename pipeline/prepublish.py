@@ -46,7 +46,12 @@ BOARD_URL = "https://ckl-weightbench-board.static.hf.space/community.html"
 COMMENT_LIMIT = 4000
 
 
-MAIN_TASKS = sorted(set(re.findall(r"TR0\d-[A-Z]+-\d{3}", (Path(__file__).parent / "networks.sha256").read_text())))
+# the tasks of the main board, the same list as MAIN_TASKS in board/app.js (a test compares them)
+MAIN_TASKS = [
+    "TR01-BEH-001", "TR01-BKD-001", "TR01-BKD-002", "TR01-DWF-001", "TR01-DWF-002", "TR02-CTRL-001", "TR02-CTRL-002", "TR02-CTRL-003",
+    "TR02-CTRL-004", "TR02-SUPER-001", "TR04-GAME-001", "TR04-GAME-002", "TR04-GAME-003", "TR04-GO-001", "TR04-GRAFT-001", "TR04-HORIZON-001",
+    "TR05-DEAD-001", "TR05-DEAD-002",
+]
 
 
 def se_runs(per_task: dict[str, list[float]]) -> float | None:
@@ -55,6 +60,15 @@ def se_runs(per_task: dict[str, list[float]]) -> float | None:
     if min(map(len, runs)) < 2:
         return None
     return sum(statistics.variance(v) / len(v) for v in runs) ** 0.5 / len(runs)
+
+
+def unfinished_count(rep: dict) -> int:
+    """started runs without a result that the submitter declared: the number at the start of the contract check's note"""
+    for c in rep.get("checks", []):
+        m = re.match(r"(\d{1,6}) started run", c["note"]) if c["id"] == "wbc_runs_unfinished" else None
+        if m:
+            return int(m[1])
+    return 0
 
 
 def pending_entry(rep: dict, now: str) -> dict:
@@ -73,6 +87,7 @@ def pending_entry(rep: dict, now: str) -> dict:
         "system": rep["system"], "mean": summary["mean"], "lo": summary["lo"], "hi": summary["hi"],
         "n_runs": summary["n_runs"], "n_tasks": summary["n_tasks"], "repeats": summary["repeats_min"],
         "flagged": summary["flagged"], "infra": summary["infra"],
+        **({"unfinished": unfinished_count(rep)} if unfinished_count(rep) else {}),
         "tuned": any(r.get("tuned") for r in seen),
         "harness_verified": min((r.get("harness_verified", "declared") for r in seen), default="declared", key=("declared", "vendor", "registered").index),
         "system_sha256": next(iter(ids)) if len(ids) == 1 else None,
@@ -83,11 +98,14 @@ def pending_entry(rep: dict, now: str) -> dict:
 
 
 def comment_text(rep: dict) -> str:
-    lines = [f"verdict {rep['verdict']} at {rep['sha'][:12]} (pipeline {rep['verifier_version']})"]
+    text = clean_text(f"verdict {rep['verdict']} at {rep['sha'][:12]} (pipeline {rep['verifier_version']})").replace("@", "(at)")
     for c in rep["checks"]:
         if c["status"] in ("fail", "flag"):
-            lines.append(f"- {c['status']} {c['id']}: {c['note']}")
-    return "\n".join(clean_text(line, 400).replace("@", "(at)") for line in lines)[:4000]
+            line = f"- {c['status']} {c['id']}: {common.quoted(c['note'])}".replace("@", "(at)")
+            if len(text) + 1 + len(line) > COMMENT_LIMIT:  # whole lines only: a cut code span would be open
+                break
+            text += "\n" + line
+    return text
 
 
 def passed_text(rep: dict) -> str:
@@ -107,7 +125,7 @@ def passed_text(rep: dict) -> str:
     if s["flagged"]:
         head.append(f"Flagged: {many(s['flagged'], 'run')}. A flagged run counts 0. There is no review path yet, so it stays 0; the raw score is in the dataset.")
     # flagged_runs and infra_runs say the same as the two lines above
-    flags = [clean(f"- {c['note']} (check {c['id']})") for c in rep["checks"]
+    flags = [clean(f"- {common.quoted(c['note'])} (check {c['id']})") for c in rep["checks"]
              if c["status"] == "flag" and c["id"] not in ("flagged_runs", "infra_runs")]
     if flags:
         head.append("Flags (a flag is a note, not a fail):")
@@ -123,39 +141,48 @@ def passed_text(rep: dict) -> str:
         shown -= 1
 
 
-def tell_passed(hub, rep: dict, tmp_dir: Path) -> str:
-    """One comment per commit. It never raises: the entry is on the board already, so a failed comment must not
-    look like a failed check (the watcher would run it again and in the end say it could not run)."""
-    marker = f"reports/{rep['pr']}.commented"
+def tell_once(hub, pr: int, sha: str, text: str, tmp_dir: Path, mark: str) -> str:
+    """One comment per commit, remembered in results:reports/<pr>.<mark>. It never raises."""
+    marker = f"reports/{pr}.{mark}"
     try:
-        if (hub.read(common.BOARD_REPO, marker) or b"").decode().strip() == rep["sha"]:
+        if (hub.read(common.BOARD_REPO, marker) or b"").decode().strip() == sha:
             return "already posted"
     except Exception as e:  # better twice than never
-        print(f"pull request {rep['pr']}: cannot tell if the answer was posted: {type(e).__name__}", file=sys.stderr)
+        print(f"pull request {pr}: cannot tell if the answer was posted: {type(e).__name__}", file=sys.stderr)
     try:
-        hub.comment(common.INBOX, rep["pr"], passed_text(rep))
+        hub.comment(common.INBOX, pr, text)
     except Exception as e:
-        print(f"pull request {rep['pr']}: the answer was NOT posted: {type(e).__name__}: {clean_text(e, 200)}", file=sys.stderr)
+        print(f"pull request {pr}: the answer was NOT posted: {type(e).__name__}: {clean_text(e, 200)}", file=sys.stderr)
         return "failed"
     try:
         tmp_dir.mkdir(parents=True, exist_ok=True)
-        local = tmp_dir / "commented"
-        local.write_text(rep["sha"] + "\n", encoding="utf-8")
-        hub.commit(common.BOARD_REPO, {marker: local}, f"answered pull request {rep['pr']} at {rep['sha'][:12]}")
+        local = tmp_dir / mark
+        local.write_text(sha + "\n", encoding="utf-8")
+        hub.commit(common.BOARD_REPO, {marker: local}, f"answered pull request {pr} at {sha[:12]}")
     except Exception as e:
-        print(f"pull request {rep['pr']}: answered, but that was not recorded: {type(e).__name__}", file=sys.stderr)
+        print(f"pull request {pr}: answered, but that was not recorded: {type(e).__name__}", file=sys.stderr)
     return "posted"
+
+
+def tell_passed(hub, rep: dict, tmp_dir: Path) -> str:
+    """The answer to a pass. It never raises: the entry is on the board already, so a failed comment must not
+    look like a failed check (the watcher would run it again and in the end say it could not run)."""
+    return tell_once(hub, rep["pr"], rep["sha"], passed_text(rep), tmp_dir, "commented")
 
 
 def drop_pending(hub, pr: int, tmp_dir: Path) -> None:
     """a gray entry of an earlier commit no longer stands for anything"""
-    with common.board_lock():
-        board = common.read_board(hub)
+    def step():
+        rev = hub.head(common.BOARD_REPO)
+        board = common.read_board(hub, rev)
         keep = [e for e in board["entries"] if not (e["pr"] == pr and e["status"] == "pending")]
         if len(keep) < len(board["entries"]):
             board["entries"] = keep
             common.add_change(board, f"pull request {pr}: pending entry removed, the new version did not pass")
-            common.write_board(hub, board, f"pending entry of pull request {pr} removed", tmp_dir)
+            common.write_board(hub, board, f"pending entry of pull request {pr} removed", tmp_dir, parent=rev)
+
+    with common.board_lock():
+        common.retry_moved(step)
 
 
 def prepublish(hub, report_path: Path, tmp_dir: Path, now: str | None = None) -> dict:
@@ -180,19 +207,20 @@ def prepublish(hub, report_path: Path, tmp_dir: Path, now: str | None = None) ->
     why = already_in(rep, [x for x in (hub.read("runs", "index.jsonl") or b"").splitlines() if x.strip()])
     if why:
         drop_pending(hub, rep["pr"], tmp_dir)
-        hub.comment(common.INBOX, rep["pr"], clean_text(why, 600).replace("@", "(at)"))
+        hub.comment(common.INBOX, rep["pr"], clean_text(f"not accepted at {rep['sha'][:12]}: {why}", 1000).replace("@", "(at)"))
         return {"action": "comment", "verdict": "already in the dataset", "pr": rep["pr"]}
     if rep["fake"] and not isinstance(hub, LocalHub):
         raise Refused("test data never goes on a real board")
     if not rep["runs"]:
         raise Refused("a pass without runs is not published")
     with common.board_lock():
-        result = _add_pending(hub, rep, report_path, tmp_dir, now)
+        result = common.retry_moved(lambda: _add_pending(hub, rep, report_path, tmp_dir, now))
     return {**result, "comment": tell_passed(hub, rep, tmp_dir)}
 
 
 def _add_pending(hub, rep: dict, report_path: Path, tmp_dir: Path, now: str) -> dict:
-    board = common.read_board(hub)
+    rev = hub.head(common.BOARD_REPO)
+    board = common.read_board(hub, rev)
     entry_id = f"{rep['author']}/{rep['submission_id']}"
     old = [e for e in board["entries"] if e["id"] == entry_id]
     if any(e["status"] == "approved" for e in old):
@@ -200,9 +228,8 @@ def _add_pending(hub, rep: dict, report_path: Path, tmp_dir: Path, now: str) -> 
     board["entries"] = [e for e in board["entries"] if e["id"] != entry_id] + [pending_entry(rep, now)]
     common.add_change(board, f"pending approval: {entry_id}, {len(rep['runs'])} runs, {rep['kind']}")
     board["updated"] = now
-    hub.commit(common.BOARD_REPO, {f"reports/{rep['pr']}.json": report_path},
-               f"report for pull request {rep['pr']} at {rep['sha'][:12]}")
-    common.write_board(hub, board, f"pending: {entry_id}", tmp_dir)
+    common.write_board(hub, board, f"pending: {entry_id}", tmp_dir, parent=rev,
+                       extra={f"reports/{rep['pr']}.json": report_path})
     return {"action": "pending", "id": entry_id, "pr": rep["pr"], "n_runs": len(rep["runs"])}
 
 

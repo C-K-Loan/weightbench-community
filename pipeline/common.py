@@ -61,6 +61,15 @@ def submission_id_ok(value: object) -> bool:
     return isinstance(value, str) and bool(_SUB_ID.match(value))
 
 
+def quoted(value: object, limit: int = 300) -> str:
+    """Contributor text in a comment of ours: in a code span nothing is a link, an image or a mention."""
+    return "`" + (clean_text(value, limit).replace("`", "") or "?") + "`"
+
+
+class StoredBroken(Refused):
+    """What we stored ourselves cannot be used. Our fault, not the contributor's."""
+
+
 def utc_now() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
@@ -140,7 +149,7 @@ def board_limits_errors(board: dict) -> list[str]:
     if len(board.get("entries", [])) > 5000 or len(board.get("changes", [])) > 5000:
         errs.append("too many entries or changes")
     for e in board.get("entries", []):
-        for key in ("n_runs", "n_tasks", "repeats", "flagged", "infra", "pr"):
+        for key in ("n_runs", "n_tasks", "repeats", "flagged", "infra", "pr") + (("unfinished",) if "unfinished" in e else ()):
             if not (isinstance(e.get(key), int) and 0 <= e[key] <= 1_000_000):
                 errs.append(f"entry {clean_text(e.get('id'), 60)}: {key} out of range")
         for key in ("mean", "lo", "hi"):
@@ -176,31 +185,67 @@ def board_lock():
         yield
 
 
-def read_board(hub) -> dict:
+def retry_moved(step, tries: int = 5):
+    """step() reads, changes and writes with parent=<the revision it read>. A write that came in between refuses it: again."""
+    from wbc.hub import Moved
+    for n in range(tries):
+        try:
+            return step()
+        except Moved:
+            if n == tries - 1:
+                raise
+            time.sleep(n)
+
+
+def read_board(hub, revision: str | None = None) -> dict:
     """The board as stored in results:board.json, validated. A missing file is an empty board."""
-    raw = hub.read(BOARD_REPO, "board.json")
+    raw = hub.read(BOARD_REPO, "board.json", revision)
     if raw is None:
         return {"schema": "wbc-board/0.1", "updated": utc_now(), "test_data": False, "entries": [], "changes": []}
     try:
         board = json.loads(raw.decode("utf-8"))
     except (ValueError, UnicodeDecodeError) as e:
-        raise Refused("stored board.json is not valid JSON") from e
+        raise StoredBroken("stored board.json is not valid JSON") from e
     errors = schema_errors(board, "board.schema.json") + board_limits_errors(board)
     if errors:
-        raise Refused("stored board.json fails its schema: " + clean_text(errors[0], 200))
+        raise StoredBroken("stored board.json fails its schema: " + clean_text(errors[0], 200))
     return board
 
 
-def write_board(hub, board: dict, message: str, tmp_dir: Path) -> None:
-    """Write the board to results:board.json and board:data/board.json (same content). Validated first."""
+def write_board(hub, board: dict, message: str, tmp_dir: Path, *, parent: str, extra: dict | None = None,
+                allow_fewer: bool = False) -> None:
+    """Write the board to results:board.json (with the files in extra, one commit) and then board:data/board.json. Validated
+    first. parent is the revision of results the board was read at. Approved entries never get fewer unless allow_fewer."""
     errors = schema_errors(board, "board.schema.json") + board_limits_errors(board)
     if errors:
         raise Refused("board would fail its schema: " + clean_text(errors[0], 200))
+    def approved(b: dict) -> int:
+        return sum(e["status"] == "approved" for e in b["entries"])
+
+    if not allow_fewer and approved(board) < approved(read_board(hub, parent)):
+        raise Refused("the new board has fewer approved entries than the stored one; not written")
     tmp_dir.mkdir(parents=True, exist_ok=True)
     local = tmp_dir / "board.json"
     local.write_text(json.dumps(board, indent=1, sort_keys=True) + "\n", encoding="utf-8")
-    hub.commit(BOARD_REPO, {"board.json": local}, message)
-    hub.commit(PUBLIC_BOARD_REPO, {"data/board.json": local}, message)
+    hub.commit(BOARD_REPO, {"board.json": local, **(extra or {})}, message, parent=parent)
+    publish_board(hub, message, tmp_dir)
+
+
+def publish_board(hub, message: str, tmp_dir: Path) -> None:
+    """Copy the newest results:board.json to the page. An older board never lands on top of a newer one."""
+    from wbc.hub import HubError, Moved
+
+    def step():
+        page = hub.head(PUBLIC_BOARD_REPO)  # before reading: whoever writes the page after this makes our write fail
+        raw = hub.read(BOARD_REPO, "board.json")
+        local = tmp_dir / "public.json"
+        local.write_bytes(raw)
+        hub.commit(PUBLIC_BOARD_REPO, {"data/board.json": local}, message, parent=page)
+
+    try:
+        retry_moved(step)
+    except Moved as e:  # not Moved for the caller: the change itself is stored, doing it again would be wrong
+        raise HubError("the board is stored but the page was not updated; the next write does it") from e
 
 
 def add_change(board: dict, text: str) -> None:

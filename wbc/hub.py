@@ -29,6 +29,10 @@ class HubError(Exception):
     pass
 
 
+class Moved(HubError):
+    """The repo got another commit since it was read: nothing was written. Read again and retry."""
+
+
 def _file_sha256(path: Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -174,8 +178,16 @@ class LocalHub:
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(files / rel, target)
 
-    def commit(self, repo: str, files: dict, message: str, delete=()) -> None:
-        """Write {path_in_repo: local_path} into the repo main tree, delete listed paths."""
+    def head(self, repo: str) -> str:
+        """The revision of the main tree: changes with every commit."""
+        log = self._repo_dir(repo) / "log.jsonl"
+        return hashlib.sha256(log.read_bytes() if log.is_file() else b"").hexdigest()
+
+    def commit(self, repo: str, files: dict, message: str, delete=(), parent: str | None = None) -> None:
+        """Write {path_in_repo: local_path} into the repo main tree, delete listed paths.
+        With parent, only if the repo is still at that revision."""
+        if parent is not None and parent != self.head(repo):
+            raise Moved(f"{repo} changed since it was read")
         base = self._repo_dir(repo) / "files"
         base.mkdir(parents=True, exist_ok=True)
         staged = {}
@@ -197,9 +209,16 @@ class LocalHub:
             f.write(json.dumps({"at": _now(), "message": message, "written": sorted(staged),
                                 "deleted": sorted(delete)}) + "\n")
 
-    def read(self, repo: str, path: str):
+    def read(self, repo: str, path: str, revision: str | None = None):
+        if revision is not None and revision != self.head(repo):  # only the newest tree is kept here
+            raise Moved(f"{repo} changed while it was read")
         target = self._repo_dir(repo) / "files" / safe_rel(path)
         return target.read_bytes() if target.is_file() else None
+
+    def comments(self, repo: str, num: int) -> list[str]:
+        """Our own comments on a pull request."""
+        p = self._pr_dir(repo, num) / "comments.jsonl"
+        return [json.loads(x)["text"] for x in p.read_text().splitlines()] if p.is_file() else []
 
     def comment(self, repo: str, num: int, text: str) -> None:
         d = self._pr_dir(repo, num)
@@ -282,21 +301,39 @@ class HFHub:
         snapshot_download(repo_id=self._id(repo), repo_type=_kind(repo), revision=sha, local_dir=str(dest), allow_patterns=["submissions/*"])
         shutil.rmtree(Path(dest) / ".cache", ignore_errors=True)  # the library's own notes
 
-    def commit(self, repo, files, message, delete=()) -> None:
+    def head(self, repo) -> str:
+        return self._api().repo_info(self._id(repo), repo_type=_kind(repo), revision="main").sha
+
+    def commit(self, repo, files, message, delete=(), parent=None) -> None:
         from huggingface_hub import CommitOperationAdd, CommitOperationDelete  # lazy
+        from huggingface_hub.errors import HfHubHTTPError
         ops = [CommitOperationAdd(path_in_repo=safe_rel(p), path_or_fileobj=str(l))
                for p, l in files.items()]
         ops += [CommitOperationDelete(path_in_repo=safe_rel(p)) for p in delete]
-        self._api().create_commit(repo_id=self._id(repo), repo_type=_kind(repo), operations=ops,
-                                  commit_message=message)
-
-    def read(self, repo, path):
-        from huggingface_hub import hf_hub_download  # lazy
-        from huggingface_hub.utils import EntryNotFoundError
         try:
-            return Path(hf_hub_download(self._id(repo), safe_rel(path), repo_type=_kind(repo))).read_bytes()
-        except EntryNotFoundError:  # only "no such file"; a network error must stop the job, or the board would start from empty
+            self._api().create_commit(repo_id=self._id(repo), repo_type=_kind(repo), operations=ops,
+                                      commit_message=message, parent_commit=parent)
+        except HfHubHTTPError as e:
+            code = getattr(e.response, "status_code", 0)
+            if parent and 400 <= code < 500 and (code in (409, 412) or self.head(repo) != parent):
+                raise Moved(f"{repo} changed since it was read") from e
+            raise
+
+    def read(self, repo, path, revision=None):
+        from huggingface_hub import hf_hub_download  # lazy
+        from huggingface_hub.errors import RemoteEntryNotFoundError
+        # asking for the revision first fails when the hub is away; by its own the library would hand out an old cached copy
+        revision = revision or self.head(repo)
+        try:
+            return Path(hf_hub_download(self._id(repo), safe_rel(path), repo_type=_kind(repo), revision=revision)).read_bytes()
+        except RemoteEntryNotFoundError:  # only the hub's own "no such file"; LocalEntryNotFoundError means it was not reached
             return None
+
+    def comments(self, repo, num) -> list[str]:
+        """Our own comments on a pull request."""
+        me = self.whoami()
+        d = self._api().get_discussion_details(repo_id=self._id(repo), repo_type=_kind(repo), discussion_num=num)
+        return [e.content for e in d.events if e.type == "comment" and e.author == me]
 
     def comment(self, repo, num, text) -> None:
         self._api().comment_discussion(repo_id=self._id(repo), repo_type=_kind(repo),

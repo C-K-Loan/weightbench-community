@@ -106,12 +106,13 @@ def test_the_list_of_changes_stays_short():
     assert len(board["changes"]) == 500 and board["changes"][-1]["text"] == "c599"
 
 
-def test_watcher_has_a_daily_limit_and_answers_after_three_failures():
+def test_watcher_has_a_daily_limit_and_answers_after_a_day_of_failures():
     root = workdir("rev-watch")
     hub, num, sha = _hub_with_pr(root)
     state = {"started": {}, "over_limit": []}
-    for _ in range(3):
-        watch.cycle(hub, state, ["false"])
+    watch.cycle(hub, state, ["false"])
+    state["failed"][f"{num}:{sha}"].update(first=time.time() - 86400, next=0)
+    watch.cycle(hub, state, ["false"])
     said = (hub._repo_dir("inbox") / "prs" / str(num) / "comments.jsonl").read_text()
     assert "not your fault" in said and state["started"][str(num)] == sha
     state = {"started": {}, "over_limit": [], "checks": {"testuser": [time.time()] * watch.MAX_CHECKS_PER_DAY}}

@@ -44,6 +44,7 @@
           "repeats": {"type": "integer"},
           "flagged": {"type": "integer"},
           "infra": {"type": "integer"},
+          "unfinished": {"type": "integer"},
           "experiment": {"type": "object", "additionalProperties": false, "required": ["name", "field", "sides"], "properties": {"name": {"type": "string", "pattern": "^[a-z0-9-]{3,40}$"}, "field": {"type": "string", "pattern": "^(config\\.[a-z_]+|[a-z_]+)$"}, "sides": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["value", "mean", "runs"], "properties": {"value": {"type": "string", "pattern": "^[ -~]{1,60}$"}, "mean": {"type": "number"}, "runs": {"type": "integer"}}}}}},
           "tuned": {"type": "boolean"},
           "se_runs": {"type": ["number", "null"]},
