@@ -2,6 +2,10 @@
 
 Numbers: the first changes when old submissions no longer pass, the second when a step or a rule is new or different, the third for wording. Every change of `SKILL.md` needs a new number here and in `versions.json`; a test checks it.
 
+## 1.4.1 (2026-12-31)
+- Corrected: on `TR02-SUPER-001` handing in no change scores 0. It is the benchmark's simple rule without AI that scores 1.0.
+- Points to `KNOWN-LIMITS.md`.
+
 ## 1.4.0 (2026-12-31)
 - Set up: a venv for the dry run and for `uv`, the two repos side by side, note the time of the self-test.
 - `kind` follows from the settings: a single try-out in the fixed setup is `fixed`.

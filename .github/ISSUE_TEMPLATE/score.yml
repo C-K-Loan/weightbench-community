@@ -1,0 +1,39 @@
+name: A score or flag looks wrong
+description: A score, a flag or an entry on the board does not look right
+title: "[score] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Issues are public.** Do not paste keys, tokens, passwords or private data.
+        A flag cannot be reviewed on the community board yet, so a flagged run stays at 0. Your report still helps us. See [KNOWN-LIMITS.md](https://github.com/C-K-Loan/weightbench-community/blob/main/KNOWN-LIMITS.md).
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What looks wrong?
+      options:
+        - A score
+        - A flag
+        - An entry on the board
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: submission
+    attributes:
+      label: Link
+      description: The submission (pull request on CKL/weightbench-inbox) or the page where you see it.
+    validations:
+      required: true
+  - type: input
+    id: run
+    attributes:
+      label: Run id or task id
+      placeholder: TR05-DEAD-001__model__s0__r62
+  - type: textarea
+    id: why
+    attributes:
+      label: What do you see, and why do you think it is wrong?
+      description: The score or flag shown, what you expected, and the lines of the log that show it.
+    validations:
+      required: true

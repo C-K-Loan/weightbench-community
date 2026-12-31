@@ -50,6 +50,44 @@ A run in the fixed setup has the kind `fixed`, also when it is a single try-out.
 
 Or give [`skill/SKILL.md`](skill/SKILL.md) to your agent and say "send PR" at the end.
 
+## A prompt for your agent
+
+Copy one, fill in the blanks, give it to your agent. If the logs may not be published, the runs cannot be sent in.
+
+One agent:
+
+```text
+Run WeightBench for me and send the runs to WeightBench Community Runs.
+Repo: https://github.com/C-K-Loan/weightbench-community
+Read skill/SKILL.md first and follow it. You never solve a task yourself.
+One agent, with the reference harness (agents/loop_agent.py).
+Model: ______
+Tasks: ______
+Runs per task: ______
+Who pays, and the spending limit: ______
+The full logs may be published (yes/no): ______
+First do the dry run: python -m wbc dummy --send
+Before you send real runs, show me runs, scores and flags.
+Send only if I then answer "send PR".
+```
+
+The ready team of three (its runs are shown as `test` and get no rank):
+
+```text
+Run WeightBench for me with the ready team of three and send the runs.
+Repo: https://github.com/C-K-Loan/weightbench-community
+Read skill/SKILL.md first and follow it. You never solve a task yourself.
+The team is in agents/team/ (see HARNESSES.md). Pack with --kind test.
+Model (all three agents): ______
+Tasks: ______
+Runs per task: ______
+Who pays, and the spending limit: ______
+The full logs may be published (yes/no): ______
+First do the dry run: python -m wbc dummy --send
+Before you send real runs, show me runs, scores and flags.
+Send only if I then answer "send PR".
+```
+
 **Submissions are public** as soon as you send them, with the full traces. `pack` removes home paths, emails and keys it recognises from the transcripts, and your login name where `ls -l` shows it as owner or group. It does not catch the name elsewhere, for example in the output of `whoami` or `id`. Look through the files yourself before you send them.
 
 ## What happens to a submission
@@ -73,10 +111,11 @@ Pull requests are never merged. A closed one with "accepted" is in.
 | `wbc/` | `dummy`, `pack`, `check`, `submit` |
 | `pipeline/` | watch, fetch, check, publish, accept |
 | `board/` | the board page |
+| `KNOWN-LIMITS.md` | known limits and bugs, of the benchmark and of our numbers |
 
 Tests: `python -m pytest tests`. Tests that need the benchmark are skipped, unless `WBC_TEST_BENCH=<benchmark checkout>` is set.
 
-This is new. It has had a security and a method review, both by an AI model, and none yet by an outside person. Please open an issue when something is unclear.
+This is new. It has had a security and a method review, both by an AI model, and none yet by an outside person. Before you quote a number, read [`KNOWN-LIMITS.md`](KNOWN-LIMITS.md). Please open an issue when something is unclear.
 
 ## Licence
 

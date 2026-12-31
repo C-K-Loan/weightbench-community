@@ -1,0 +1,44 @@
+name: Bug report
+description: Something in this repo does not work
+title: "[bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Issues are public.** Do not paste keys, tokens, passwords or private data. Look through error text before you paste it.
+        A way around the benchmark's sandbox or checks? Do not post it here. Report it privately to the WeightBench authors, see their `SECURITY.md`.
+        Known problems are listed in [KNOWN-LIMITS.md](https://github.com/C-K-Loan/weightbench-community/blob/main/KNOWN-LIMITS.md).
+  - type: textarea
+    id: did
+    attributes:
+      label: What did you do?
+      description: Also say what you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: error
+    attributes:
+      label: Error text
+      description: Copy it as it is, without keys and private data.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions
+      description: Operating system, Python, huggingface_hub, commit of this repo, commit of WeightBench, harness and model. Write "unknown" if you do not know.
+    validations:
+      required: true
+  - type: input
+    id: submission
+    attributes:
+      label: Submission link
+      description: The pull request on CKL/weightbench-inbox, if there is one.

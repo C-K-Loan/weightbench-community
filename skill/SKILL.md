@@ -2,7 +2,7 @@
 name: benchmark-participation
 description: Run WeightBench (arXiv 2611.18553) with an AI agent, label it with the 13 experiment design axes and its full config, design a one-factor experiment, and submit complete run folders as a pull request to the shared Hugging Face dataset. Use when asked to take part in the benchmark, test a model or an agent team on it, plan or label a WeightBench experiment, check whether a run is valid and comparable, or package and submit traces.
 metadata:
-  version: "1.4.0"
+  version: "1.4.1"
 ---
 
 # Benchmark participation
@@ -28,7 +28,7 @@ Use the venv: Ubuntu 24 refuses a plain `pip install` (`externally-managed-envir
 
 The dummy opens a pull request with a ready-made dummy; the bot checks it, answers after about 3 minutes and closes it. If the answer comes, the login and the way in work. It never reaches the board.
 
-**Version.** This is version 1.4.0 of the skill; `skill/CHANGELOG.md` says what changed. Before you start, compare with the newest one: `curl -s https://raw.githubusercontent.com/C-K-Loan/weightbench-community/main/skill/SKILL.md | grep -m1 version:`. If yours is older, run `git pull` in the weightbench-community folder first. Do not switch versions in the middle of an experiment. `wbc pack` writes the version into `submission.json` as `skill_version`.
+**Version.** This is version 1.4.1 of the skill; `skill/CHANGELOG.md` says what changed, `KNOWN-LIMITS.md` lists known limits and bugs. Before you start, compare with the newest one: `curl -s https://raw.githubusercontent.com/C-K-Loan/weightbench-community/main/skill/SKILL.md | grep -m1 version:`. If yours is older, run `git pull` in the weightbench-community folder first. Do not switch versions in the middle of an experiment. `wbc pack` writes the version into `submission.json` as `skill_version`.
 
 **Status.** The shared dataset is `CKL/weightbench-inbox` and it is public. Everything you send is public at once, so get your human's yes before you submit.
 
@@ -131,7 +131,7 @@ An ablation is nothing more than: track the config, then filter and compare. So 
 1. **Write one question** a number can answer. "Do two agents score higher than one, with the same total budget?"
 2. **Change one config field**, on one axis out of B, C, D, F, G, M, or one model setting (temperature, sampling, output limit). Name the field. Everything else stays equal. If two fields must change, split it into two experiments.
 3. **List what must change with it.** A team cannot have one agent: `n_agents`, `formation`, role prompts and messaging follow. Hints in the prompt move axis E. Write each in `follows_from` with its field and its axis letter. Only what follows by necessity is accepted there: anything else is a second factor. Nothing else may differ.
-4. **Choose tasks where a difference can show**, and fix the runs. A task that always gives 0 or always gives 1 cannot show one. `TR02-SUPER-001` scores 1.0 by doing nothing. At least 3 runs per task and value, the same tasks and the same number of repeats on both sides. Run your own baseline with the same model on the same machine, through the same wrapper, and alternate the two setups.
+4. **Choose tasks where a difference can show**, and fix the runs. A task that always gives 0 or always gives 1 cannot show one. On `TR02-SUPER-001` the benchmark's simple rule without AI already scores 1.0. At least 3 runs per task and value, the same tasks and the same number of repeats on both sides. Run your own baseline with the same model on the same machine, through the same wrapper, and alternate the two setups.
 5. **Say what would prove you wrong**, before the first run. For example: "wrong if the 95% range of the difference includes 0".
 6. **Save the plan as `experiment.json`** before the first counted run. Do not change it afterwards. Add a dated note if something goes wrong.
 

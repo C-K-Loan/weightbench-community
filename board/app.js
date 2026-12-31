@@ -302,7 +302,7 @@
     if (g.main) h.append(el("small", null, g.tasks.length + " tasks"));
     sec.append(h);
     sec.append(el("p", "note", g.main
-      ? "Score: the plain mean over these " + g.tasks.length + " tasks. A rank needs all of them, 3 runs each; it is 1 plus the number of systems that are clearly better, so equal ranks are normal. The paper averages over groups of tasks instead, so its numbers differ. Doing nothing already scores 1.0 on TR02-SUPER-001."
+      ? "Score: the plain mean over these " + g.tasks.length + " tasks. A rank needs all of them, 3 runs each; it is 1 plus the number of systems that are clearly better, so equal ranks are normal. The paper averages over groups of tasks instead, so its numbers differ. The benchmark's simple rule without AI already scores 1.0 on TR02-SUPER-001."
       : "These scores are means over different tasks: do not compare them with each other or with the main board. Open a row to see its tasks."));
     const list = el("div", "rows");
     rows.forEach(function (r) { list.append(rowEl(r, testData)); });
