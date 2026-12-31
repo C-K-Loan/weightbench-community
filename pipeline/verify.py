@@ -5,8 +5,9 @@
 
 DIR is the fetch output (submissions/<user>/<id>/ inside). The report is always written, also after a crash:
 then verdict is reject and the check id is `verifier_crash`. Verdicts: pass, reject, incomplete.
-Checks: the wbc contract checks (wbc.checks.CHECKS), the benchmark's own weightbench-verify on every run, and our
-re-scoring of every submission/ folder with the benchmark's grader and OUR artifacts (pipeline/rescore.py).
+Checks: the wbc contract checks (wbc.checks.CHECKS), the benchmark's own weightbench-verify on every run, our
+re-scoring of every submission/ folder with the benchmark's grader and OUR artifacts (pipeline/rescore.py), and the
+benchmark's audit computed again from the run's logs (pipeline/recompute.py; it only adds flags).
 """
 from __future__ import annotations
 
@@ -16,13 +17,14 @@ import os
 import random
 import re
 import sys
+import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
-from pipeline import common, fetch, rescore  # noqa: E402
+from pipeline import common, fetch, recompute, rescore  # noqa: E402
 from wbc import fingerprint  # noqa: E402
 from pipeline.common import Refused, clean_text  # noqa: E402
 
@@ -191,6 +193,9 @@ def verify_submission(args: argparse.Namespace) -> dict:
     verify_fail: list[str] = []
     rescore_fail: list[str] = []
     score_mismatch: list[str] = []
+    added_flags: list[tuple[str, list[str]]] = []
+    unseen: list[tuple[str, str]] = []
+    audit_end = None
     systems: set[tuple] = set()
     fake = False
     levels: list[str] = []
@@ -202,9 +207,15 @@ def verify_submission(args: argparse.Namespace) -> dict:
         art_root = None                                      # never open a file for grading that failed a safety check
     for name in present:
         run_dir = runs_dir / name
-        rec, problems, failed_wb, failed_rs, mismatch, system, model_fake = _run_one(
-            run_dir, name, bench, weightbench_verify, art_root, work)
+        audit_end = audit_end or time.monotonic() + recompute.TOTAL_SECONDS
+        rec, problems, failed_wb, failed_rs, mismatch, system, model_fake, added, not_seen = _run_one(
+            run_dir, name, bench, weightbench_verify, art_root, work, audit_end)
         runs.append(rec)
+        which = f"{rec['task']} sample {rec['sample']}"[:40]
+        if added:
+            added_flags.append((which, added))
+        if not_seen:
+            unseen.append((which, not_seen))
         run_problems += [f"{name}: {p}" for p in problems]
         if failed_wb:
             verify_fail.append(name)
@@ -227,6 +238,7 @@ def verify_submission(args: argparse.Namespace) -> dict:
     _add(checks, "score_match", "fail" if score_mismatch else "pass",
          f"re-scored value differs from result.json on {len(score_mismatch)} runs" if score_mismatch else
          f"re-scored values equal result.json s_wb within {TOL:g}")
+    _add_recomputed(checks, added_flags, unseen, len(present))
     ids = {r["system_sha256"] for r in runs if not r["infra"]}
     logs = [r["log_sha256"] for r in runs if r["log_sha256"]]
     _add(checks, "run_once", "fail" if len(set(logs)) < len(logs) else "pass",
@@ -250,6 +262,33 @@ def verify_submission(args: argparse.Namespace) -> dict:
                         user=user, sub_id=sub_id, levels=levels, fake=fake)
 
 
+def _add_recomputed(checks: list, added: list[tuple[str, list[str]]], unseen: list[tuple[str, str]], n_runs: int) -> None:
+    """The checks audit_recomputed and, only when something could not be looked at, audit_not_recomputed. Only our own
+    words, flag names and task ids in the notes. A check with status flag quarantines nothing and fails nothing."""
+    if added:
+        names = ", ".join(sorted({f for _, flags in added for f in flags}))
+        _add(checks, "audit_recomputed", "flag", f"{len(added)} runs count 0: the logs show {names}, the submitted "
+             f"result does not; {', '.join(run for run, _ in added)}")
+    elif not unseen:
+        _add(checks, "audit_recomputed", "pass", f"the logs of {n_runs} runs show no flag that is not submitted")
+    if not unseen:
+        return
+    by_reason: dict[str, list[str]] = {}
+    for run, why in unseen:
+        by_reason.setdefault(why, []).append(run)
+    note = f"audit of the logs not possible or not complete on {len(unseen)} of {n_runs} runs, no score changed"
+    left = len(unseen)
+    for why, runs in sorted(by_reason.items()):
+        lead = f". {why}: "
+        for run in runs:
+            if len(note) + len(lead) + len(run) > 280:     # room for "and N more" within the 300 of a note
+                break
+            note += lead + run
+            lead = ", "
+            left -= 1
+    _add(checks, "audit_not_recomputed", "flag", note + (f"; and {left} more" if left else ""))
+
+
 def never_worked(run_dir: Path, result: dict | None) -> bool:
     """No model output and no command in the evidence: the run never got going. A run that worked and then broke is counted as it is."""
     if result is None:
@@ -262,8 +301,9 @@ def never_worked(run_dir: Path, result: dict | None) -> bool:
     return b"tool_use" not in log.read_bytes() and not result.get("s_wb")
 
 
-def _run_one(run_dir: Path, name: str, bench, weightbench_verify, art_root: Path, work: Path):
-    """Returns (run record, problems, weightbench failed, rescore failed, score mismatch, system tuple, fake)."""
+def _run_one(run_dir: Path, name: str, bench, weightbench_verify, art_root: Path, work: Path, audit_end: float):
+    """Returns (run record, problems, weightbench failed, rescore failed, score mismatch, system tuple, fake,
+    flags added by our audit of the logs, what that audit could not look at)."""
     problems: list[str] = []
     try:
         meta = common.read_json_file(run_dir / "run.json")
@@ -327,6 +367,15 @@ def _run_one(run_dir: Path, name: str, bench, weightbench_verify, art_root: Path
         output_tokens = out_tok if isinstance(out_tok, int) and not isinstance(out_tok, bool) else None
     wall = result.get("wall_s") if result else None
     sample = result.get("sample") if result and isinstance(result.get("sample"), int) else meta.get("seed", 0)
+    added: list[str] = []
+    not_seen = ""
+    if not infra and result is not None and task in bench.REGISTRY:
+        level = meta.get("level") if isinstance(meta.get("level"), int) else None
+        found, not_seen = recompute.audit_again(bench, run_dir, task, level, result, audit_end - time.monotonic())
+        added = [f for f in found if f not in flags or not quarantined]     # submitted flags stay, we only add
+        if added:
+            quarantined = True
+            flags = (added + [f for f in flags if f not in added])[:20]
     counted = 0.0
     if not (quarantined or infra or not valid) and score is not None:
         counted = float(score)
@@ -339,7 +388,7 @@ def _run_one(run_dir: Path, name: str, bench, weightbench_verify, art_root: Path
            "tuned": bool((meta.get("provenance") if isinstance(meta.get("provenance"), dict) else {}).get("tuned_on_benchmark", True)),
            "harness_verified": fingerprint.verified(harness, run_dir),
            "system_sha256": meta["system_sha256"] if re.fullmatch("[0-9a-f]{64}", str(meta.get("system_sha256"))) else None}
-    return rec, problems, failed_wb, failed_rs, mismatch, system, fake
+    return rec, problems, failed_wb, failed_rs, mismatch, system, fake, added, not_seen
 
 
 def log_hash(run_dir: Path, files: dict) -> str | None:

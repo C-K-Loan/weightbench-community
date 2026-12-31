@@ -18,6 +18,11 @@ HOME_RE = re.compile(r"(?:(?<![A-Za-z0-9_.-])|(?<=\\[nrt]))/(home|Users)/(?!<red
 EMAIL_AT = re.compile(r"(?<=[A-Za-z0-9._%+-])@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,8}\.[A-Za-z]{2,24}")
 EMAIL_LEFT = re.compile(r"[A-Za-z0-9._%+-]+\Z")
 EMAIL_ALLOW = ("noreply@anthropic.com", "@example.com", "@example.org", "@example.net")
+# A matrix product written without spaces looks like an address: W2@np.maximum(x). It is kept only when it goes on like code
+# and cannot well be an address; in doubt it is removed, a leaked address is worse than damaged code.
+CODE_ROOTS = ("np.", "numpy.", "torch.", "jnp.", "scipy.", "self.", "F.")
+ARRAY_METHODS = {"reshape", "astype", "ravel", "flatten", "transpose", "squeeze", "unsqueeze", "detach", "sum", "mean"}  # none is a domain ending
+COMMON_ENDINGS = {"com", "org", "net", "edu", "gov", "info", "biz", "dev", "app"}  # as are all two-letter ones
 IP_RE = re.compile(r"(?<![\d.])(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|"
                    r"172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})(?![\d.])")
 KEY_RES = [
@@ -57,10 +62,21 @@ def _ip_is_private(text: str) -> bool:
         return False
 
 
+def _is_code(domain: str, after: str) -> bool:
+    """Is "@domain", followed by the character `after`, a matrix product and not the end of an address?"""
+    ending = domain.rsplit(".", 1)[1]
+    if after == "(" and ending in ARRAY_METHODS:                      # B@K.reshape(
+        return True
+    return (after in ("(", "[", "_") and domain.startswith(CODE_ROOTS)   # pos@np.zeros(  h@self.dec_weights
+            and len(ending) > 2 and ending not in COMMON_ENDINGS)
+
+
 def emails(text: str) -> list[tuple[int, int]]:
     """(start, end) of every address that is not on the allow list."""
     out, last = [], 0
     for m in EMAIL_AT.finditer(text):
+        if _is_code(m.group()[1:], text[m.end():m.end() + 1]):
+            continue
         window = max(last, m.start() - 64)
         start = window + EMAIL_LEFT.search(text[window:m.start()]).start() if window < m.start() else m.start()
         if not text[start:m.end()].endswith(EMAIL_ALLOW):

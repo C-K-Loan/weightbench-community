@@ -32,6 +32,26 @@ def test_emails_are_found_and_removed(text, hit):
     assert ("mail.org" not in out and "x.de" not in out) if hit else out == text
 
 
+@pytest.mark.parametrize("text", [
+    "a.b+runs@mail.org", "jane@mail.eng.uni-x.ac.uk", '{"author": "jane@mail.org"}', "EMAIL=jane@mail.org", "Jane <jane@mail.org>",
+    "write to jane@mail.org.", "(jane@mail.org)", "jane@studio.photography", "jane@post.museum", "jane@bk.xn--p1ai", "git log\\njane@mail.org",
+    # looks a little like code, but may be an address: removed
+    "jane@np.org(home)", "jane@self.de(", "jane@torch.io[1]", "jane@np.company.com(", "jane@self.example.photography", "jane@F.dev_x",
+    "jane@mail.photography(work)", "jane@np.photography.", "pos@np.zeros(3) jane@mail.org"])
+def test_every_form_of_address_is_removed(text):
+    assert redact.scan_text(text) == ["email"]
+    out = redact.redact_text(text)
+    assert "<redacted-email>" in out and "jane@" not in out and "runs@" not in out
+
+
+@pytest.mark.parametrize("code", [
+    "np.argmax(W2@np.maximum(W1@x+b1,0)+b2)", "pos@np.zeros(16)+neg@np.ones(16)", "np.linalg.eigvals(A-B@K.reshape(1,4))",
+    "W@x.T", "h@self.W_dec", "h@self.decoder_weights+b", "h@self.weights[0]", "z = x@torch.nn.functional.relu(y)", "y=W@jnp.tanh(x)",
+    "y=W@scipy.special.expit(x)", "y=a@F.relu(x)", "y=a@numpy.abs(x)", "g=W@x.astype(float)", "r=A@v.ravel()"])
+def test_matrix_products_are_left_alone(code):
+    assert redact.redact_text(code) == code and redact.scan_text(code) == []
+
+
 def test_fake_entries_never_reach_a_real_board(monkeypatch):
     root = workdir("rev-fake")
     hub, num, sha = _hub_with_pr(root)

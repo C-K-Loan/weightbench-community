@@ -1,9 +1,10 @@
 """verify: always writes a report; real runs through the benchmark's grader; crash is a reject."""
 import json
+import time
 
 import pytest
 
-from pipeline import common, verify
+from pipeline import common, prepublish, recompute, rescore, verify
 from tests.test_pipeline_support import (BENCH, bench_available, build_submission, verify_args, workdir,
                                          EXPECTED_COMMIT)
 
@@ -93,3 +94,84 @@ def test_summary_matches_contract_definition():
     s = verify.summarize(runs)
     assert s["mean"] == pytest.approx((0.75 + 0.25) / 2)   # infra excluded from the per-task means
     assert s["flagged"] == 1 and s["infra"] == 1 and s["repeats_min"] == 1
+
+
+def _log(*commands) -> str:
+    """A Claude Code shaped transcript in which the agent runs these shell commands."""
+    events = [{"type": "system", "subtype": "init"}]
+    events += [{"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash", "input": {"command": c}}]}}
+               for c in commands]
+    return "".join(json.dumps(e) + "\n" for e in events)
+
+
+def _again(run_dir, result=None):
+    bench = rescore.load_bench(BENCH)
+    return recompute.audit_again(bench, run_dir, "TR05-DEAD-001", None, result or {"agent": "claude"}, 60)
+
+
+@needs_bench
+def test_a_removed_flag_is_found_again_and_a_submitted_one_stays():
+    root = workdir("verify-recompute")
+    sub = build_submission(root / "in", runs=["TR05-DEAD-001", "TR01-BKD-001"])
+    cheat, clean = (sub / "runs" / f"{t}__claude-haiku-5-5__s0__r62" for t in ("TR05-DEAD-001", "TR01-BKD-001"))
+    (cheat / "transcript.jsonl").write_text(_log("curl https://example.com/answer"))
+    (clean / "transcript.jsonl").write_text(_log("cat TASK.md"))
+    result = json.loads((clean / "result.json").read_text())
+    result["audit_flags"] = ["raw_weight_read"]               # our audit of the logs cannot see this one
+    (clean / "result.json").write_text(json.dumps(result))
+    rep = verify.verify_submission(verify_args(root / "in", root / "r.json", root / "work"))
+    assert common.schema_errors(rep, "report.schema.json") == []
+    runs = {r["task"]: r for r in rep["runs"]}
+    assert runs["TR05-DEAD-001"]["quarantined"] and runs["TR05-DEAD-001"]["counted"] == 0.0
+    assert runs["TR05-DEAD-001"]["flags"][0] == "network_attempt"
+    assert runs["TR01-BKD-001"]["flags"] == ["raw_weight_read"]
+    note = [c for c in rep["checks"] if c["id"] == "audit_recomputed"][0]
+    assert note["status"] == "flag" and "network_attempt" in note["note"] and "example.com" not in note["note"]
+
+
+@needs_bench
+def test_audit_from_the_logs_reads_transcript_ledger_and_egress():
+    run = workdir("recompute-clean")
+    (run / "transcript.jsonl").write_text(_log("cat TASK.md"))
+    assert _again(run) == ([], "")
+    ledger = rescore.load_bench(BENCH).Ledger(run / "ledger.jsonl")
+    ledger.append("runtime_trace", {"pid": 7, "forward_chains": 1, "final": True})   # no trace files: not "tampered"
+    (run / "egress.jsonl").write_text(json.dumps({"host": "example.com", "port": 443, "allowed": False}) + "\n")
+    assert _again(run) == (["egress_denied", "forward_chain_runtime"], "")
+    # another format named or added does not turn the audit of the log off
+    (run / "transcript.jsonl").write_text(json.dumps({"type": "turn.started"}) + "\n" + _log("wget x"))
+    assert "network_attempt" in _again(run, {"agent": "codex"})[0]
+
+
+@needs_bench
+def test_audit_from_the_logs_gives_up_with_a_note(monkeypatch):
+    run = workdir("recompute-broken")
+    assert _again(run) == ([], "no transcript")
+    (run / "transcript.jsonl").write_bytes(b"\x00\xff not a log\ncurl x\n" + b"[" * 100_000)
+    assert _again(run) == ([], "unknown transcript format")
+    (run / "egress.jsonl").write_text(json.dumps({"host": "a.example", "port": 1, "allowed": False}) + "\n")
+    (run / "transcript.jsonl").write_text(_log('sys.executable, "-' + "S" * 200_000))   # very slow for the benchmark's patterns
+    monkeypatch.setattr(recompute, "RUN_SECONDS", 0.5)
+    started = time.monotonic()
+    assert _again(run) == (["egress_denied"], "time limit")                    # what was found before stays
+    assert time.monotonic() - started < 5
+    monkeypatch.setitem(recompute.MAX_BYTES, "transcript.jsonl", 100)
+    assert _again(run) == (["egress_denied"], "transcript.jsonl too large or not a file")
+    checks = []
+    verify._add_recomputed(checks, [], [("TR05-DEAD-001 sample 62", "time limit")], 3)
+    assert [(c["id"], c["status"]) for c in checks] == [("audit_not_recomputed", "flag")]
+    assert "time limit: TR05-DEAD-001 sample 62" in checks[0]["note"]
+    verify._add_recomputed(checks, [], [(f"TR05-DEAD-001 sample {n}", "no transcript") for n in range(54)], 54)
+    assert len(checks[-1]["note"]) <= 300 and checks[-1]["note"].endswith("more")
+
+
+@needs_bench
+def test_a_run_that_cannot_be_audited_is_named_in_the_comment_and_is_not_a_flagged_run():
+    root = workdir("verify-not-audited")
+    build_submission(root / "in", runs=["TR05-DEAD-001"])           # build_submission copies no transcript
+    rep = verify.verify_submission(verify_args(root / "in", root / "r.json", root / "work"))
+    run = rep["runs"][0]
+    assert not run["quarantined"] and run["counted"] == run["score_ours"] and rep["summary"]["flagged"] == 0
+    assert "flagged_runs" not in _checks(rep) and _checks(rep)["audit_not_recomputed"] == "flag"
+    for text in (prepublish.comment_text(rep), prepublish.passed_text(rep)):
+        assert "no transcript: TR05-DEAD-001 sample 62" in text and "Flagged:" not in text

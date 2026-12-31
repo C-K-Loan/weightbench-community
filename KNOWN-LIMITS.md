@@ -47,7 +47,8 @@ The flag can also be right. This section only says that a flag alone does not pr
 ## B. Our own pipeline and numbers
 
 - **What the check proves.** We take the handed-in answer (new weights or a written answer) and score it again with our copy of the original networks. This shows that this answer gets this score.
-- **What it does not prove.** It does not show which model or agent made the answer. It does not show that the log is complete or unchanged. The flags come from files made on the contributor's computer.
+- **What it does not prove.** It does not show which model or agent made the answer. It does not show that the log is complete or unchanged. The logs and the flags come from files made on the contributor's computer. We run the benchmark's audit again on the transcript, the ledger and the network log, so a flag that was only deleted from the result is found again, but a contributor can still change the logs themselves, and some flags need files of the runtime tracker that are not sent in.
+- **Damaged code in six public logs.** Until 31 December 2026 our privacy filter took code like `W2@np.maximum` for an email address and replaced it. This hit 15 places in 6 runs of Claude Haiku 5.5. No score changed. The filter is fixed, the old logs stay as they are.
 - **Missing runs.** We ask for every run that was started, also the zeros. We cannot prove that all of them were sent in.
 - **Flags.** There is no way to review a flag on the community board yet. A flagged run stays at 0. The score before the flag is in the dataset.
 - **Few repeats.** A rank needs 3 runs per task. The ranges are still wide, and one task says very little. For example, on our Method page a gap of about 0.10 between two Haiku means over 18 tasks can be luck.

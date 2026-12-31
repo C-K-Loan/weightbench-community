@@ -226,6 +226,8 @@ The **system** is what a board row ranks: model + reasoning effort + harness nam
 8. The human said yes to publishing, separately from the yes to running.
 `python -m wbc check` does 1 to 7 for you. Intake repeats all of them and its result is the one that counts.
 
+Intake also scores every `submission/` again, and runs the benchmark's own audit again on `transcript.jsonl`, `ledger.jsonl` and `egress.jsonl` (check `audit_recomputed`). It only adds: a quarantining flag that the logs show and the submitted result does not is added to the run, and the run counts 0 like any flagged run. Submitted flags always stay. Not computed again: `trace_tampered`, `unguarded_cpu` and `cpu_tree_unreported` (the tracker's trace files and the sandbox's CPU report are not in the folder) and `repo_path` (your folder is not known to us). Redaction of `transcript.jsonl` can hide code from this check. Where it cannot be done (no transcript, unknown log format, file too large, time limit, error), the check `audit_not_recomputed` names the run and the reason as a flag in the pull request comment. It quarantines nothing and changes no score.
+
 ## 8b. What the numbers mean
 - **Fingerprints are the contributor's word.** They show that a run claims published code and settings, exactly. Only running it again shows that this code made the run.
 - **Score:** plain mean over tasks. The paper takes the mean of its task groups and leaves `cmd` agents out, so its numbers differ.
