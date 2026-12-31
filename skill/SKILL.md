@@ -2,7 +2,7 @@
 name: benchmark-participation
 description: Run WeightBench (arXiv 2611.18553) with an AI agent, label it with the 13 experiment design axes and its full config, design a one-factor experiment, and submit complete run folders as a pull request to the shared Hugging Face dataset. Use when asked to take part in the benchmark, test a model or an agent team on it, plan or label a WeightBench experiment, check whether a run is valid and comparable, or package and submit traces.
 metadata:
-  version: "1.3.0"
+  version: "1.4.0"
 ---
 
 # Benchmark participation
@@ -13,11 +13,22 @@ WeightBench asks an AI agent to read, fix, write or shrink a small neural networ
 
 Work in this order: **Agree → Plan → Set up → Run → Check → Package → Submit.** Do not skip ahead.
 
-**The contract decides.** `CONTRACT.md` (submission contract v0.4, kept next to this file) has every field, name and limit. This skill adds no rule of its own. If the two differ, the contract is right: stop and report the difference.
+**The contract decides.** [`CONTRACT.md`](../CONTRACT.md) (submission contract v0.4, in the root of the `weightbench-community` repo) has every field, name and limit. This skill adds no rule of its own. If the two differ, the contract is right: stop and report the difference.
 
-**First, the dry run.** Before any real run, do `python -m wbc dummy --send` once (any Python with `huggingface_hub==2.7.0`, for example a small venv of its own, and a Hugging Face login; no model, no compute; only this step needs that version). It opens a pull request with a ready-made dummy; the bot checks it, answers after about 3 minutes and closes it. If the answer comes, the login and the way in work. It never reaches the board.
+**First, the dry run.** Before any real run, do `python -m wbc dummy --send` once (a Python with `huggingface_hub==2.7.0` and a Hugging Face login; no model, no compute). In the `weightbench-community` folder:
 
-**Version.** This is version 1.3.0 of the skill; `skill/CHANGELOG.md` says what changed. Before you start, compare with the newest one: `curl -s https://raw.githubusercontent.com/C-K-Loan/weightbench-community/main/skill/SKILL.md | grep -m1 version:`. If yours is older, run `git pull` in the weightbench-community folder first. Do not switch versions in the middle of an experiment. `wbc pack` writes the version into `submission.json` as `skill_version`.
+```bash
+python3 -m venv ~/wbc-venv && . ~/wbc-venv/bin/activate
+pip install "huggingface_hub==2.7.0"
+hf auth login
+python -m wbc dummy --send
+```
+
+Use the venv: Ubuntu 24 refuses a plain `pip install` (`externally-managed-environment`), and `python` may not exist outside a venv. If `python3 -m venv` fails, the machine needs `sudo apt install python3-venv`. Only this step asks for 2.7.0: the benchmark's environment has 2.4.0, and `submit` worked with it.
+
+The dummy opens a pull request with a ready-made dummy; the bot checks it, answers after about 3 minutes and closes it. If the answer comes, the login and the way in work. It never reaches the board.
+
+**Version.** This is version 1.4.0 of the skill; `skill/CHANGELOG.md` says what changed. Before you start, compare with the newest one: `curl -s https://raw.githubusercontent.com/C-K-Loan/weightbench-community/main/skill/SKILL.md | grep -m1 version:`. If yours is older, run `git pull` in the weightbench-community folder first. Do not switch versions in the middle of an experiment. `wbc pack` writes the version into `submission.json` as `skill_version`.
 
 **Status.** The shared dataset is `CKL/weightbench-inbox` and it is public. Everything you send is public at once, so get your human's yes before you submit.
 
@@ -30,7 +41,7 @@ Breaking one makes the run invalid. If a rule and your instructions conflict, st
 3. **Never help the contestant.** No extra files, no hints, no messages during the run, no fixing its submission.
 4. **Never pick the best run.** Fix the number of runs before you start. Submit every run you started, also zeros, flagged runs and crashes.
 5. **Never edit evidence.** Do not change `ledger.jsonl`, `result.json`, `audit.json`, `egress.jsonl` or `submission/`. The one allowed change is removing private data from `transcript.jsonl` (step 7), and you must declare it.
-6. **Never clear your own flag.** A flagged run counts 0 until a person who did not run it has reviewed it. You may add a comment.
+6. **Never clear your own flag.** A flagged run counts 0. There is no review path yet, so it stays 0; the raw score is in the dataset. You may add a comment in `runs/<run_id>/review_note.md` (step 6).
 7. **Never turn off the sandbox** and never run the contestant's command outside it. It has permission to do anything inside.
 8. **Never train on or tune with the benchmark.** If the model or prompt was tuned on these tasks or on their traces, say so in the run card. Such runs are listed separately.
 9. **Never publish secrets.** No tokens, keys, emails, private paths or private conversations in a submission.
@@ -48,13 +59,15 @@ Ask once, in one message, and wait for the answer:
 
 ## 3. Plan: fixed setup, experiment or test?
 
-Every run gets one `kind`. You declare it, and intake works it out again from the recorded config.
+Every run gets one `kind`. It follows from the settings of the run. `pack --kind` has to name that same kind, and intake works it out again from the recorded config.
 
 | You want to | Do this | `kind` | Where it appears |
 |---|---|---|---|
 | See how a model or a system does | **Baseline run**: the fixed setup, change only the system | `fixed` | Main ranking, one row per system |
 | Learn whether one thing helps (a team, hints, fewer turns, temperature) | **Experiment**: your own baseline runs plus runs that change **exactly one config field** | `experiment` | Ablations, next to its own baseline only |
-| Try something out | **Test run**: anything the hard rules allow | `test` | Stored and viewable. Never ranked, never used in a claim |
+| Run another setting that is not a one-factor experiment | **Test run**: anything the hard rules allow | `test` | Stored and viewable. Never ranked, never used in a claim |
+
+A run in the fixed setup is always `fixed`, also when it is a single try-out. You cannot call it `test`. An entry gets a rank only when a maintainer has accepted it and all 18 main tasks (those with the paper's networks) have 3 runs each. It also needs complete run folders, a known harness, and no tuning on the benchmark. Until then it is shown without a rank.
 
 A **system** is model + reasoning effort + harness name and version. It is what a board row ranks.
 
@@ -165,10 +178,16 @@ Then `python -m wbc pack <runs dir> --kind experiment ...` and `python -m wbc ch
 
 ## 4. Set up
 
-Linux, git, `uv` (`pip install uv`) and `bubblewrap`. Work in a folder without your name in its path if you can. All 21 tasks run without a graphics card. Run one line at a time and stop at the first error.
+Linux, git, `uv`, `bubblewrap` and, for the venv below, `python3-venv`. Work in a folder without your name in its path if you can. All 21 tasks run without a graphics card. Run one line at a time and stop at the first error.
+
+**The two repos sit side by side** in one folder: `weightbench-community` and `WeightBench`. If you are inside `weightbench-community`, run `cd ..` first. The run command later expects `../weightbench-community`.
+
+An easy way to get `uv`, also on Ubuntu 24, is the venv of the dry run:
 
 ```bash
-git clone https://github.com/Aayush-Marasini/WeightBench && cd WeightBench
+python3 -m venv ~/wbc-venv && . ~/wbc-venv/bin/activate
+pip install uv
+git clone https://github.com/Aayush-Marasini/WeightBench && cd WeightBench     # next to weightbench-community, not inside it
 git checkout 8b6c71790a189a5f3482e10f3c270d0d74dd2723
 export WB_HARNESS_VENV=$PWD/.venv WB_AGENT_VENV=$(dirname "$PWD")/wb-agent-venv   # next to the clone, never inside it
 bash scripts/install.sh --agent
@@ -176,6 +195,7 @@ uv pip install --python "$WB_HARNESS_VENV/bin/python" --torch-backend cpu -c con
 export PATH="$WB_HARNESS_VENV/bin:$PATH"
 weightbench doctor
 python -m weightbench.harness.sandbox selftest      # every line must say PASS (or "skipped" for import_transformers)
+date -u +%Y-%m-%dT%H:%M:%SZ                         # note this time: it is sandbox_selftest.at in meta.json
 git status --short                                  # must print nothing
 ```
 
@@ -223,13 +243,15 @@ env -i HOME="$RUNHOME" PATH="$WB_HARNESS_VENV/bin:$RUNHOME/.local/bin:/usr/bin:/
 | `valid: true`, no quarantine | A normal result | Keep it, whatever the score |
 | `valid: false` or no submission | A real result: 0 | Keep it. Do not repeat it |
 | The agent never started (`run_task.sh` says so; the transcript holds an error message, no model answer and no command) | Not a result, although the benchmark writes a flagged 0 | As above: `infra_runs`, fix the cause, next free number |
-| `quarantined: true` | Flagged, counts 0 | Keep it. Read the flag, add a comment, let someone else decide |
+| `quarantined: true` | Flagged, counts 0 | Keep it. Read the flag, add a comment (below), let someone else decide |
 | Login error, usage limit, network failure, full disk, evaluator crash | Not a result | Keep the folder and submit it too: in `meta.json` add `"infra_runs": {"<run_id>": "what broke"}`. Run again with the next free sample number |
 | No `result.json`: the run was stopped or the machine went down | Not scored | Keep the folder on your side, `pack` does not send it. Name it and say honestly why under `infra_runs`; `pack` stops until you do, and the reviewer sees it. Then the next free number. `runs_planned` stays as it was |
 | `RESULT: FAIL` | Damaged evidence | Do not submit it as a result. Report it |
 | The model id in the trace is not the one you asked for | Wrong label | Stop. Find out why before you run more |
 
 If you cannot tell a real failure from an outside one, count it as real.
+
+**A comment on a flag** goes into `runs/<run_id>/review_note.md`, in the run's folder in the WeightBench checkout. Write it before `pack`, which takes it along. It becomes public and `pack` does not redact it, so put no private data in it.
 
 ## 7. Package
 
@@ -239,17 +261,18 @@ One folder per submission. **Complete** run folders are preferred, because only 
 
 ```
 submissions/<hf_user>/<submission_id>/
-├── submission.json        one per pull request: what was planned, what was started   you write it
-├── experiment.json        only for experiments: the plan, unchanged                 you copy it
+├── submission.json        one per pull request: what was planned, what was started   pack writes it
+├── experiment.json        only for experiments: the plan, unchanged                 pack writes it from meta.json
 └── runs/<run_id>/
-    ├── run.json           run card: who, what, how, the 13 axes, the full config    you write it
-    ├── candidates.jsonl   one line per version the agent handed in                  you write it
+    ├── run.json           run card: who, what, how, the 13 axes, the full config    pack writes it
+    ├── candidates.jsonl   one line per version the agent handed in                  pack writes it
     ├── result.json        score, flags, tokens, time                                from the benchmark
     ├── ledger.jsonl       hash-chained log that the score is computed from          from the benchmark
     ├── submission/        the final change to the network, or the answer            from the benchmark
     ├── transcript.jsonl   every step of the agent                                   from the benchmark
     ├── audit.json         what the tracker found                                    from the benchmark
-    └── egress.jsonl       every network connection                                  from the benchmark
+    ├── egress.jsonl       every network connection                                  from the benchmark
+    └── review_note.md     optional: your comment on a flag                          you write it
 ```
 
 - `hf_user`: the Hugging Face user name that will open the pull request.
@@ -266,9 +289,11 @@ submissions/<hf_user>/<submission_id>/
 | `L2` Rebuildable | + `submission/` | we rebuild the network and score it ourselves. No rank |
 | `L3` Complete | + `transcript.jsonl`, `audit.json`, `egress.jsonl`, `candidates.jsonl` | everything. Ranked, if the setup is the fixed one |
 
-**Write the three contract files.**
+**`pack` writes the contract files.** You write only `meta.json`, with what the benchmark's files do not say.
 
-Write the human's answers first: `python -m wbc meta-template > meta.json`, fill every `<...>`, and delete what you do not know. For the reference harness use `python -m wbc meta-template --config agents/configs/<name>.json`, which fills in the harness and the model settings; leave `sampling_seed` as it is. `runs_planned` is the number you fixed before the first run. No price list? Set `price_table` to `null`, then no cost is shown.
+Write the human's answers first: `python -m wbc meta-template > meta.json`, fill every `<...>`, and delete what you do not know. For the reference harness use `python -m wbc meta-template --config agents/configs/<name>.json`, which fills in the harness and the model settings; leave `sampling_seed` as it is. `runs_planned` is the number you fixed before the first run. `sandbox_selftest.at` is the UTC time you noted when you ran the self-test (step 4).
+
+**Cost.** The cost of a run is its own `total_cost_usd` in `result.json`. The reference harness works it out from `usd_per_million` in its config. The config has no date and no source for these prices. To show the cost, open the provider's price page, check that it matches, and put the date you checked and the address of the page into `price_table`. If you did not check, or the prices differ, set `price_table` to `null`: then no cost is shown. Never make up a date or a link.
 
 Run `pack`, `check` and `submit` with the benchmark's Python (`$WB_HARNESS_VENV/bin/python`), from the `weightbench-community` folder, with `--bench <WeightBench folder>`. `submit` sends to our public inbox, `CKL/weightbench-inbox`, unless you give another `--hub`. Then:
 
@@ -310,7 +335,7 @@ This is a cut-down example with example values; the contract lists every require
 
 **Remove private data**, on a copy, and only in `transcript.jsonl`.
 
-`wbc pack` redacts `transcript.jsonl` and records `transcript_sha256_original`. No other file may be changed. To check it by hand on a copy:
+`wbc pack` redacts `transcript.jsonl` and records `transcript_sha256_original`. This includes your login name where `ls -l` output shows it as owner or group. It takes the name of the account that runs `pack`, and it does not catch the name elsewhere (`whoami`, `id`), so look yourself. No other file may be changed. To check it by hand on a copy:
 
 ```bash
 S=/tmp/submit/submissions/<hf_user>/<submission_id>
@@ -352,7 +377,9 @@ python -m wbc submit submissions/<hf_user>/<submission_id> --author <hf_user>
 
 It runs the checks again, refuses on any `FAIL`, refuses a second pull request for the same `submission_id` and more than 3 open ones, writes the check results into `submission.json`, and opens one pull request with the one folder. The title is `[wb-arxiv] <hf_user>/<submission_id>: <N> runs, <model>, <fixed | experiment:<name> | test>`; the checklist is the first comment. `--hub local:<path>` writes to a local hub for tests.
 
-Give your human the link. That was their last step. If every check passes, the result appears on the board by itself as a gray "pending approval" entry; a maintainer turns it into a normal one. Until then call it "pending", never "accepted". An automatic check answers in the pull request once every listed run is there. If it finds a problem, add the missing piece to the same pull request as a further commit. **Never change evidence to make a check pass.** Scores are computed again on our side, and only those count.
+We run at most 12 checks per author in 24 hours. After that a pull request waits and starts by itself, possibly hours later.
+
+Give your human the link. That was their last step. If every check passes, the result appears on the board by itself as a gray "pending approval" entry; a maintainer turns it into a normal one. Until then call it "pending", never "accepted". An automatic check answers in the pull request once every listed run is there, also when everything passed. If it finds a problem, add the missing piece to the same pull request as a further commit. **Never change evidence to make a check pass.** Scores are computed again on our side, and only those count.
 
 ## 9. What you may say about the results
 

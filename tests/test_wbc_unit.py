@@ -243,3 +243,14 @@ def test_every_change_of_the_skill_has_its_own_version():
     assert now == list(versions)[-1] and f"This is version {now} of the skill" in (folder / "SKILL.md").read_text()
     assert hashlib.sha256((folder / "SKILL.md").read_bytes()).hexdigest() == versions[now], "SKILL.md changed: give it a new version in SKILL.md, CHANGELOG.md and versions.json"
     assert f"## {now} (" in (folder / "CHANGELOG.md").read_text()
+
+
+def test_login_name_is_hidden_only_as_owner_or_group_of_ls():
+    listing = r'{"content":"total 8\n-rw-rw-r-- 1 al al 12 Dec 30 al.txt\ndrwxr-xr-x+ 2 al users 4.0K Dec 30 also\n-rw-r--r--  1 root al 0 x"}'
+    out = redact.redact_login(listing, "al")
+    assert out == (r'{"content":"total 8\n-rw-rw-r-- 1 <redacted> <redacted> 12 Dec 30 al.txt\ndrwxr-xr-x+ 2 <redacted> users 4.0K Dec 30 also'
+                   r'\n-rw-r--r--  1 root <redacted> 0 x"}')
+    for same in ("the signal is equal, al al", "-rw-r--r-- 1 alan alpha 3 f", "1 al al"):
+        assert redact.redact_login(same, "al") == same
+    assert redact.redact_login("-rw-r--r-- 1 root root 3 f", "root") == "-rw-r--r-- 1 root root 3 f"
+    assert redact.redact_login("-rw-r--r-- 1 a a 3 f", "") == "-rw-r--r-- 1 a a 3 f"

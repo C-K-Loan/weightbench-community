@@ -4,16 +4,19 @@ candidates.jsonl, submission.json (and experiment.json for an experiment).
 Nothing is guessed. Values the benchmark's files do not hold come from --meta (the human's answers,
 see meta_template()). A value that is still unknown is null, "unknown" or "not_settable", and the check
 then says what that costs. Evidence files are copied byte for byte; the only change is the redaction of
-transcript.jsonl (private home paths, emails, keys, private IPs), recorded as redacted and
-transcript_sha256_original.
+transcript.jsonl (private home paths, emails, keys, private IPs, and your login name as owner or group in `ls -l`
+lines), recorded as redacted and transcript_sha256_original.
 
 Teams: a harness that writes one log for all its agents (first line with `roles`, see wbc/team.py) is packed like
 any other. Limits of this version: a team with one log file per agent is packed by hand; `step` in candidates.jsonl is the run's last turn (the hand-in is at or before it).
 """
 from __future__ import annotations
 
+import getpass
 import hashlib
 import json
+import os
+import pwd
 import re
 import shutil
 import time
@@ -25,7 +28,7 @@ from . import fingerprint
 from . import team
 from .axes import (changed, completeness_level, config_sha256, derive_axes, files_manifest, recompute_kind)
 from .checks import allowed_path, RUN_ID_RE, SUB_ID_RE, USER_RE, run_checks
-from .redact import redact_text, sha256_file
+from .redact import redact_login, redact_text, sha256_file
 from .schema import check_file
 
 KIND_MAP = {"delta_w": "delta_w", "report": "report", "refusal": "refusal"}
@@ -185,6 +188,17 @@ def _ledger_has_submission(path: Path) -> bool:
     return any('"kind": "submission"' in line for line in path.read_text(encoding="utf-8").splitlines())
 
 
+def _login() -> str:
+    """The login name of the account that packs, which is normally the one that ran the benchmark."""
+    try:
+        return pwd.getpwuid(os.getuid()).pw_name
+    except KeyError:  # an account without a passwd entry, as in some containers
+        try:
+            return getpass.getuser()
+        except (KeyError, OSError):
+            return ""
+
+
 def _copy_run(src: Path, dst: Path, run_id: str) -> dict:
     """Copy the allowed files of one run folder. Returns what was done, incl. the transcript hash."""
     dst.mkdir(parents=True)
@@ -203,7 +217,7 @@ def _copy_run(src: Path, dst: Path, run_id: str) -> dict:
         if rel == "transcript.jsonl":
             original_sha = sha256_file(p)
             text = p.read_text(encoding="utf-8", errors="surrogateescape")
-            new = redact_text(text)
+            new = redact_login(redact_text(text), _login())
             if new != text:
                 redacted = True
                 target.write_text(new, encoding="utf-8", errors="surrogateescape")
@@ -349,6 +363,23 @@ def _run_partial(meta: dict, src: Path, dst: Path, run_id: str, submitter: str, 
     return {"run": run, "dropped": rr["dropped"], "dst": dst, "result": result, "facts": facts}
 
 
+def _wrong_kind(kind: str, partials: list) -> str:
+    """Why --kind does not fit the runs, and what to do. Never suggests the option that was just used."""
+    kinds = sorted({p["run"]["kind"] for p in partials})
+    bad = sorted({p["run"]["run_id"] for p in partials if p["run"]["kind"] != kind})
+    if kinds == ["fixed"]:
+        return (f"all runs are in the fixed setup, so their kind is fixed, not {kind}. Use --kind fixed. "
+                f"A single try-out is fixed too: it is shown without a rank")
+    differ = sorted({c for p in partials for c in p["changes"]}) or "level, network seed or benchmark commit"
+    what = f"Not as in the fixed setup: {differ}. Correct meta.json if it is wrong there"
+    if len(kinds) > 1:
+        return (f"one submission has one kind, but these runs are {' and '.join(kinds)}: {len(bad)} run(s) are not {kind}, "
+                f"e.g. {bad[:3]}. {what}; else pack each kind on its own, with --only to pick the runs")
+    plan = " or in the experiment plan" if kind == "experiment" else ""
+    return (f"the runs are {kinds[0]}, not {kind}, e.g. {bad[:3]}. {what}{plan}; "
+            f"if the runs really used these settings, use --kind {kinds[0]}")
+
+
 def pack(runs_dir, *, kind: str, submitter: str, slug: str, out, meta_path=None, allow_fake: bool = False,
          bench_root=None, only: str | None = None, include_floor: bool = False, date: str | None = None) -> dict:
     """Pack run folders. Returns a summary dict. Raises PackError on anything that must not be packed."""
@@ -432,10 +463,7 @@ def pack(runs_dir, *, kind: str, submitter: str, slug: str, out, meta_path=None,
             run["experiment"] = exp_name if run["kind"] == "experiment" else None
             kinds.add(run["kind"])
         if kinds - {kind}:
-            bad = sorted({p["run"]["run_id"] for p in partials if p["run"]["kind"] != kind})
-            raise PackError(f"the runs are {sorted(kinds)}, not {kind}: {len(bad)} run(s) differ, e.g. {bad[:3]}. "
-                            f"Not as in the fixed setup: {sorted({c for p in partials for c in p['changes']}) or 'level, network seed or benchmark commit'}. "
-                            f"Correct --meta if it is wrong there; if the runs really used another setting, use --kind test")
+            raise PackError(_wrong_kind(kind, partials))
         for p in partials:
             (p["dst"] / "run.json").write_text(json.dumps(p["run"], indent=2, sort_keys=True) + "\n")
         models = {p["run"]["model"] for p in partials}

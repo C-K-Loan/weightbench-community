@@ -242,3 +242,69 @@ def test_an_experiment_has_one_score_per_setting_on_the_board():
     assert got == {"name": "turns", "field": "budget_turns", "sides": [{"value": "200", "mean": 0.75, "runs": 3}, {"value": "5", "mean": 0.25, "runs": 2}]}
     assert experiment_sides([{"infra": False, "task": "A", "score": 1.0}]) is None
     assert common.board_limits_errors({"entries": [{"id": "x", "n_runs": 1, "n_tasks": 1, "repeats": 1, "flagged": 0, "infra": 0, "pr": 1, "experiment": {"sides": [{"value": "5", "mean": 2.0, "runs": 1}]}}]})
+
+
+# ---------------------------------------------------------------- the answer to a submission that passed
+
+def _comments(hub, num):
+    path = hub._repo_dir("inbox") / "prs" / str(num) / "comments.jsonl"
+    return [json.loads(x)["text"] for x in path.read_text().splitlines()] if path.exists() else []
+
+
+def _flagged_report(num, sha):
+    rep = synthetic_report(pr=num, sha=sha)
+    rep["runs"][0].update(quarantined=True, counted=0.0, flags=["suspect"])
+    rep["summary"].update(flagged=1, mean=0.0, lo=0.0, hi=0.0)
+    rep["checks"] += [{"id": "flagged_runs", "status": "flag", "note": "1 runs quarantined (count 0)"},
+                      {"id": "wbc_run_quarantine", "status": "flag",
+                       "note": "TR05-DEAD-001__claude-haiku-5-5__s0__r62: quarantined, ask @someone"}]
+    return rep
+
+
+def test_a_pass_with_a_flag_is_answered_once():
+    root = workdir("pub-answer-flag")
+    hub, num, sha = _hub_with_pr(root)
+    path = _report_file(root, _flagged_report(num, sha))
+    assert prepublish.prepublish(hub, path, root / "tmp")["comment"] == "posted"
+    (text,) = _comments(hub, num)
+    assert "(1 check passed)" in text and "1 run on 1 task" in text
+    assert "A flagged run counts 0." in text
+    assert "quarantined, ask (at)someone" in text and "@" not in text and "1 runs" not in text
+    assert '"pending approval": https://ckl-weightbench-board.static.hf.space/community.html' in text
+    assert text.endswith("You do not have to do anything.")
+    assert prepublish.prepublish(hub, path, root / "tmp")["comment"] == "already posted"
+    assert len(_comments(hub, num)) == 1
+
+
+def test_a_clean_pass_is_answered_without_flag_lines():
+    root = workdir("pub-answer-clean")
+    hub, num, sha = _hub_with_pr(root)
+    prepublish.prepublish(hub, _report_file(root, synthetic_report(pr=num, sha=sha)), root / "tmp")
+    (text,) = _comments(hub, num)
+    assert "passed the check" in text and "lag" not in text and "pending approval" in text
+
+
+def test_a_failed_comment_keeps_the_entry_and_is_no_failure(monkeypatch, capsys):
+    root = workdir("pub-answer-fails")
+    hub, num, sha = _hub_with_pr(root)
+
+    def down(*a, **k):
+        raise RuntimeError("hub is away")
+    path = _report_file(root, synthetic_report(pr=num, sha=sha))
+    with monkeypatch.context() as m:
+        m.setattr(hub, "comment", down)
+        res = prepublish.prepublish(hub, path, root / "tmp")
+    assert res["action"] == "pending" and res["comment"] == "failed"
+    assert json.loads(hub.read("results", "board.json"))["entries"][0]["status"] == "pending"
+    assert "NOT posted" in capsys.readouterr().err
+    assert prepublish.prepublish(hub, path, root / "tmp")["comment"] == "posted"   # a later run of the same commit makes up for it
+    assert len(_comments(hub, num)) == 1
+
+
+def test_the_answer_stays_within_the_limit_and_keeps_its_end():
+    rep = synthetic_report()
+    rep["checks"] += [{"id": "wbc_run_budget", "status": "flag", "note": f"run {i}: " + "x" * 280} for i in range(200)]
+    text = prepublish.passed_text(rep)
+    assert len(text) <= prepublish.COMMENT_LIMIT
+    assert "more, see the check's report" in text and prepublish.BOARD_URL in text
+    assert text.endswith("You do not have to do anything.")

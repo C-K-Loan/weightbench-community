@@ -4,6 +4,7 @@
 
 verdict pass: one entry with status pending is added (or the pending entry with the same id is replaced) in
 results:board.json and board:data/board.json. The report itself is kept at results:reports/<pr>.json for approve.py.
+Then one comment on the pull request says so; results:reports/<pr>.commented keeps the commit it was posted for.
 verdict reject or incomplete: a comment on the pull request only.
 A report that fails the strict schema, or does not belong to the open pull request at its sha, is refused (exit 2).
 An approved entry is never replaced here.
@@ -14,6 +15,7 @@ import argparse
 import json
 import re
 import statistics
+import sys
 import tempfile
 from pathlib import Path
 
@@ -38,6 +40,10 @@ DRY_RUN = ("Hi {user}, your dry run worked. This is the ready-made dummy, so it 
            "What just happened: your pull request was found, its files were fetched, checked in a sandbox on GitHub ({n} checks passed) "
            "and scored again, and the result came back here. A real submission takes exactly the same way, and then waits on the board "
            "as \"pending approval\".\n\nNext: run one real task, see README.md, \"Your first real run\".")
+
+
+BOARD_URL = "https://ckl-weightbench-board.static.hf.space/community.html"
+COMMENT_LIMIT = 4000
 
 
 MAIN_TASKS = sorted(set(re.findall(r"TR0\d-[A-Z]+-\d{3}", (Path(__file__).parent / "networks.sha256").read_text())))
@@ -84,6 +90,63 @@ def comment_text(rep: dict) -> str:
     return "\n".join(clean_text(line, 400).replace("@", "(at)") for line in lines)[:4000]
 
 
+def passed_text(rep: dict) -> str:
+    """The answer to a submission that passed. Ids, notes and the name come from the contributor's side: cleaned, no mentions."""
+    def clean(line: str) -> str:
+        return clean_text(line, 400).replace("@", "(at)")
+
+    def many(n: int, word: str) -> str:
+        return f"{n} {word}" + ("" if n == 1 else "s")
+
+    s = rep["summary"]
+    n_pass = sum(c["status"] == "pass" for c in rep["checks"])
+    head = [f"Hi {rep['author']}, your submission passed the check ({many(n_pass, 'check')} passed).",
+            f"Counted: {many(s['n_runs'] - s['infra'], 'run')} on {many(s['n_tasks'], 'task')}."]
+    if s["infra"]:
+        head.append(f"Not counted: {many(s['infra'], 'run')} in which the agent never started.")
+    if s["flagged"]:
+        head.append(f"Flagged: {many(s['flagged'], 'run')}. A flagged run counts 0. There is no review path yet, so it stays 0; the raw score is in the dataset.")
+    # flagged_runs and infra_runs say the same as the two lines above
+    flags = [clean(f"- {c['note']} (check {c['id']})") for c in rep["checks"]
+             if c["status"] == "flag" and c["id"] not in ("flagged_runs", "infra_runs")]
+    if flags:
+        head.append("Flags (a flag is a note, not a fail):")
+    tail = ["", f"Your submission is now on the board as \"pending approval\": {BOARD_URL}",
+            "Next, a maintainer accepts it. You do not have to do anything."]
+    head = [clean(line) for line in head]
+    shown = len(flags)
+    while True:
+        more = [f"- and {len(flags) - shown} more, see the check's report"] if shown < len(flags) else []
+        text = "\n".join(head + flags[:shown] + more + tail)
+        if len(text) <= COMMENT_LIMIT or not shown:
+            return text[:COMMENT_LIMIT]
+        shown -= 1
+
+
+def tell_passed(hub, rep: dict, tmp_dir: Path) -> str:
+    """One comment per commit. It never raises: the entry is on the board already, so a failed comment must not
+    look like a failed check (the watcher would run it again and in the end say it could not run)."""
+    marker = f"reports/{rep['pr']}.commented"
+    try:
+        if (hub.read(common.BOARD_REPO, marker) or b"").decode().strip() == rep["sha"]:
+            return "already posted"
+    except Exception as e:  # better twice than never
+        print(f"pull request {rep['pr']}: cannot tell if the answer was posted: {type(e).__name__}", file=sys.stderr)
+    try:
+        hub.comment(common.INBOX, rep["pr"], passed_text(rep))
+    except Exception as e:
+        print(f"pull request {rep['pr']}: the answer was NOT posted: {type(e).__name__}: {clean_text(e, 200)}", file=sys.stderr)
+        return "failed"
+    try:
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+        local = tmp_dir / "commented"
+        local.write_text(rep["sha"] + "\n", encoding="utf-8")
+        hub.commit(common.BOARD_REPO, {marker: local}, f"answered pull request {rep['pr']} at {rep['sha'][:12]}")
+    except Exception as e:
+        print(f"pull request {rep['pr']}: answered, but that was not recorded: {type(e).__name__}", file=sys.stderr)
+    return "posted"
+
+
 def drop_pending(hub, pr: int, tmp_dir: Path) -> None:
     """a gray entry of an earlier commit no longer stands for anything"""
     with common.board_lock():
@@ -124,7 +187,8 @@ def prepublish(hub, report_path: Path, tmp_dir: Path, now: str | None = None) ->
     if not rep["runs"]:
         raise Refused("a pass without runs is not published")
     with common.board_lock():
-        return _add_pending(hub, rep, report_path, tmp_dir, now)
+        result = _add_pending(hub, rep, report_path, tmp_dir, now)
+    return {**result, "comment": tell_passed(hub, rep, tmp_dir)}
 
 
 def _add_pending(hub, rep: dict, report_path: Path, tmp_dir: Path, now: str) -> dict:

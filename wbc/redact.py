@@ -89,6 +89,22 @@ def drop_account_usage(text: str) -> str:
     return "".join(parts) + text[last:]
 
 
+# the owner and group columns of an `ls -l` line: mode, link count, owner, group
+LS_RE = re.compile(r"(?P<head>[-dlbcps](?:[r-][w-][xsStT-]){3}[.+@]? +\d+ +)(?P<owner>[A-Za-z0-9._$-]+)(?P<gap> +)(?P<group>[A-Za-z0-9._$-]+)")
+
+
+def redact_login(text: str, login: str) -> str:
+    """Replace the login name where it is the owner or group in an `ls -l` line. Nowhere else: a short name such as
+    "al" is also part of many words."""
+    if not login or login == "root":
+        return text
+
+    def hide(name: str) -> str:
+        return "<redacted>" if name == login else name
+
+    return LS_RE.sub(lambda m: m["head"] + hide(m["owner"]) + m["gap"] + hide(m["group"]), text)
+
+
 def redact_text(text: str) -> str:
     """Replace private paths, account usage, emails and keys in text. Output stays valid for JSON lines."""
     text = drop_account_usage(text)

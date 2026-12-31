@@ -516,3 +516,35 @@ def test_dummy_passes_every_check(tmp_path):
     from wbc import dummy
     root = dummy.make("someone", tmp_path)
     assert not _fails(C.run_checks(root, allow_fake=True))
+
+
+def test_pack_hides_the_login_name_and_keeps_a_review_note(good, tmp_path, monkeypatch):
+    src = tmp_path / "src"
+    shutil.copytree(BENCH_RUNS / RUNS[0], src / RUNS[0])
+    with open(src / RUNS[0] / "transcript.jsonl", "a") as f:
+        f.write(json.dumps({"type": "note", "text": "-rw-r--r-- 1 zed zed 5 Dec 30 zedfile"}) + "\n")
+    (src / RUNS[0] / "review_note.md").write_text("The flag looks like a false alarm to me.\n")
+    meta = tmp_path / "m.json"
+    meta.write_text(json.dumps(dict(META, runs_planned=1)))
+    monkeypatch.setattr("wbc.pack._login", lambda: "zed")
+    s = pack(src, kind="fixed", submitter=USER, slug="test-haiku-fixed", out=tmp_path / "o", meta_path=meta, date="20270110")
+    run_dir = Path(s["root"]) / "runs" / RUNS[0]
+    packed = (run_dir / "transcript.jsonl").read_text()
+    assert "1 <redacted> <redacted> 5 Dec 30 zedfile" in packed and " zed zed " not in packed
+    assert _json(run_dir / "run.json")["redacted"] is True and s["redacted"] == [RUNS[0]]
+    assert (run_dir / "review_note.md").is_file()
+
+
+def test_the_refusal_of_a_wrong_kind_does_not_suggest_the_same_option(good, tmp_path):
+    src = tmp_path / "src"
+    src.mkdir()
+    os.symlink(BENCH_RUNS / RUNS[0], src / RUNS[0])
+    meta = tmp_path / "m.json"
+    meta.write_text(json.dumps(META))
+    with pytest.raises(PackError) as e:
+        pack(src, kind="test", submitter=USER, slug="test-haiku-fixed", out=tmp_path / "o", meta_path=meta, date="20270110")
+    assert "Use --kind fixed" in str(e.value) and "--kind test" not in str(e.value)
+    meta.write_text(json.dumps(dict(META, budget_turns=100)))
+    with pytest.raises(PackError) as e:
+        pack(src, kind="fixed", submitter=USER, slug="test-haiku-fixed", out=tmp_path / "o2", meta_path=meta, date="20270110")
+    assert "use --kind test" in str(e.value) and "--kind fixed" not in str(e.value)

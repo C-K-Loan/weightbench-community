@@ -28,6 +28,7 @@
     <h3>1. Try the dry run <small>2 minutes, no model, no graphics card</small></h3>
     <pre class="cmd"><code>git clone https://github.com/C-K-Loan/weightbench-community
 cd weightbench-community
+python3 -m venv ~/wbc-venv &amp;&amp; . ~/wbc-venv/bin/activate
 pip install "huggingface_hub==2.7.0"
 hf auth login                 # a free account, a token with write access
 python -m wbc dummy --send</code></pre>

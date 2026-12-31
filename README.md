@@ -12,6 +12,7 @@ Made in the research group behind [Self-Edit](https://github.com/miheer-smk/Self
 
 ```bash
 git clone https://github.com/C-K-Loan/weightbench-community && cd weightbench-community
+python3 -m venv ~/wbc-venv && . ~/wbc-venv/bin/activate
 pip install "huggingface_hub==2.7.0"
 hf auth login                      # a token with write access, from huggingface.co/settings/tokens; or set HF_TOKEN
 python -m wbc dummy --send
@@ -19,24 +20,37 @@ python -m wbc dummy --send
 
 This opens a real pull request with a ready-made dummy. The bot fetches it, checks it, answers in the pull request after about 3 minutes, and closes it as a dry run. Nothing goes on the board. If you see the answer, your setup works.
 
+The venv is needed because Ubuntu 24 refuses a plain `pip install` (`externally-managed-environment`). If `python3 -m venv` fails, run `sudo apt install python3-venv`. Only the dry run asks for `huggingface_hub` 2.7.0. The benchmark's own environment has 2.4.0, and `submit` worked with it.
+
 ## Your first real run
 
-1. **Set up the benchmark:** [`skill/SKILL.md`](skill/SKILL.md), step 4. Linux, no graphics card needed.
-2. **Pick a harness:** we recommend the reference harness, `agents/loop_agent.py`, the same small loop for every model, one command per run. Claude Code, Codex or your own work too: [`HARNESSES.md`](HARNESSES.md).
-3. **Run one task,** for example `TR05-DEAD-001`. Then the rest you planned. Keep every run, also the zeros.
-4. **Pack, check, send.** These need the Python of the benchmark from step 1, not the one of the dry run:
+1. **Agree with your human first:** which model, which tasks, how many runs, who pays, and whether the full traces may be published. The provider's terms must allow that: `share_allowed` must be `"yes"`, or the check fails. Details: [`skill/SKILL.md`](skill/SKILL.md), step 2.
+2. **Set up the benchmark:** [`skill/SKILL.md`](skill/SKILL.md), step 4. Linux, no graphics card needed. The two repos sit side by side in one folder. So leave `weightbench-community` (`cd ..`) before you clone WeightBench.
+3. **Pick a harness:** we recommend the reference harness, `agents/loop_agent.py`, the same small loop for every model, one command per run. Claude Code, Codex or your own work too: [`HARNESSES.md`](HARNESSES.md).
+4. **Run one task.** Start your model, or `agents/relay.py`, on a local port first. Then, in the `WeightBench` folder, in the same shell as step 2:
 
 ```bash
+bash ../weightbench-community/agents/run_task.sh TR05-DEAD-001 62 mistral-small-2603-high 8124   # task, sample, config, port
+```
+
+Then run the rest you planned. Keep every run, also the zeros.
+
+5. **Pack, check, send.** These need the Python of the benchmark from step 2, not the one of the dry run:
+
+```bash
+cd ../weightbench-community
 PY=$WB_HARNESS_VENV/bin/python              # the .venv in the WeightBench folder
 $PY -m wbc meta-template --config agents/configs/<your config>.json > meta.json   # fill in every <...>
-$PY -m wbc pack <runs folder> --kind fixed --submitter <your HF name> --slug <short-name> --out out --meta meta.json --bench <WeightBench folder>   # <runs folder>: <WeightBench folder>/runs
-$PY -m wbc check  out/submissions/<your HF name>/<id> --bench <WeightBench folder>
-$PY -m wbc submit out/submissions/<your HF name>/<id> --author <your HF name> --bench <WeightBench folder>
+$PY -m wbc pack ../WeightBench/runs --kind fixed --submitter <your HF name> --slug <short-name> --out out --meta meta.json --bench ../WeightBench
+$PY -m wbc check  out/submissions/<your HF name>/<id> --bench ../WeightBench
+$PY -m wbc submit out/submissions/<your HF name>/<id> --author <your HF name> --bench ../WeightBench
 ```
+
+A run in the fixed setup has the kind `fixed`, also when it is a single try-out. It gets no rank until all 18 main tasks have 3 runs each.
 
 Or give [`skill/SKILL.md`](skill/SKILL.md) to your agent and say "send PR" at the end.
 
-**Submissions are public** as soon as you send them, with the full traces. `pack` removes home paths, emails and keys it recognises. Look through the files yourself before you send them.
+**Submissions are public** as soon as you send them, with the full traces. `pack` removes home paths, emails and keys it recognises from the transcripts, and your login name where `ls -l` shows it as owner or group. It does not catch the name elsewhere, for example in the output of `whoami` or `id`. Look through the files yourself before you send them.
 
 ## What happens to a submission
 
@@ -44,6 +58,8 @@ Or give [`skill/SKILL.md`](skill/SKILL.md) to your agent and say "send PR" at th
 2. GitHub checks it in a sandbox and scores every run again with the original networks.
 3. The bot answers. If all is well, the board shows it in gray as "pending approval".
 4. A maintainer accepts it: the runs go into the dataset, one table row each, and the entry gets its rank.
+
+We run at most 12 checks per author in 24 hours. After that a pull request waits and starts by itself, possibly hours later.
 
 Pull requests are never merged. A closed one with "accepted" is in.
 
