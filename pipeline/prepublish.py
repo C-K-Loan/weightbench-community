@@ -164,6 +164,13 @@ def tell_once(hub, pr: int, sha: str, text: str, tmp_dir: Path, mark: str) -> st
     return "posted"
 
 
+def tell_or_raise(hub, rep: dict, text: str, tmp_dir: Path) -> None:
+    """A "no" is posted once per commit; one that cannot be posted fails the run, which is then tried again."""
+    if tell_once(hub, rep["pr"], rep["sha"], text, tmp_dir, "told") == "failed":
+        from wbc.hub import HubError
+        raise HubError(f"the answer to pull request {rep['pr']} could not be posted")
+
+
 def tell_passed(hub, rep: dict, tmp_dir: Path) -> str:
     """The answer to a pass. It never raises: the entry is on the board already, so a failed comment must not
     look like a failed check (the watcher would run it again and in the end say it could not run)."""
@@ -199,7 +206,7 @@ def prepublish(hub, report_path: Path, tmp_dir: Path, now: str | None = None) ->
         return {"action": "dry_run", "pr": rep["pr"]}
     if rep["verdict"] in ("reject", "incomplete"):
         drop_pending(hub, rep["pr"], tmp_dir)
-        hub.comment(common.INBOX, rep["pr"], comment_text(rep))
+        tell_or_raise(hub, rep, comment_text(rep), tmp_dir)
         return {"action": "comment", "verdict": rep["verdict"], "pr": rep["pr"]}
     if rep["verdict"] != "pass":
         raise Refused("unknown verdict")
@@ -207,7 +214,7 @@ def prepublish(hub, report_path: Path, tmp_dir: Path, now: str | None = None) ->
     why = already_in(rep, [x for x in (hub.read("runs", "index.jsonl") or b"").splitlines() if x.strip()])
     if why:
         drop_pending(hub, rep["pr"], tmp_dir)
-        hub.comment(common.INBOX, rep["pr"], clean_text(f"not accepted at {rep['sha'][:12]}: {why}", 1000).replace("@", "(at)"))
+        tell_or_raise(hub, rep, clean_text(f"not accepted at {rep['sha'][:12]}: {why}", 1000).replace("@", "(at)"), tmp_dir)
         return {"action": "comment", "verdict": "already in the dataset", "pr": rep["pr"]}
     if rep["fake"] and not isinstance(hub, LocalHub):
         raise Refused("test data never goes on a real board")
@@ -225,7 +232,9 @@ def _add_pending(hub, rep: dict, report_path: Path, tmp_dir: Path, now: str) -> 
     old = [e for e in board["entries"] if e["id"] == entry_id]
     if any(e["status"] == "approved" for e in old):
         raise Refused("an approved entry with this id exists; it is not replaced here")
-    board["entries"] = [e for e in board["entries"] if e["id"] != entry_id] + [pending_entry(rep, now)]
+    # one pull request has one gray entry, also after its folder was renamed
+    board["entries"] = [e for e in board["entries"] if e["id"] != entry_id and not (e["pr"] == rep["pr"] and e["status"] == "pending")
+                        ] + [pending_entry(rep, now)]
     common.add_change(board, f"pending approval: {entry_id}, {len(rep['runs'])} runs, {rep['kind']}")
     board["updated"] = now
     common.write_board(hub, board, f"pending: {entry_id}", tmp_dir, parent=rev,

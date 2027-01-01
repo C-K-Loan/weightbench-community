@@ -2,6 +2,9 @@
 
 Numbers: the first changes when old submissions no longer pass, the second when a step or a rule is new or different, the third for wording. Every change of `SKILL.md` needs a new number here and in `versions.json`; a test checks it.
 
+## 1.5.0 (2027-01-01)
+- Text files must be UTF-8. The privacy check also finds Windows home folders and private data written with JSON escapes; `wbc pack` removes the same forms from the transcript.
+
 ## 1.4.1 (2026-12-31)
 - Corrected: on `TR02-SUPER-001` handing in no change scores 0. It is the benchmark's simple rule without AI that scores 1.0.
 - Points to `KNOWN-LIMITS.md`.

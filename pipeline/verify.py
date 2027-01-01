@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import random
 import re
@@ -32,7 +33,17 @@ TOL = 1e-4  # other processors round a little differently; the board always show
 LEVELS = ("L0", "L1", "L2", "L3")
 
 
-UNSAFE = {"wbc_names", "wbc_npz", "wbc_sizes", "wbc_privacy"}
+# grading opens the submitted files only when each of these ran and said one of these words, and no check crashed
+SAFETY_CHECKS = {"wbc_names": {"pass"}, "wbc_sizes": {"pass"}, "wbc_npz": {"pass", "skip"},
+                 "wbc_privacy_names": {"pass"}, "wbc_privacy": {"pass"}}
+
+
+def safe_to_grade(findings: list[dict]) -> bool:
+    said: dict[str, set] = {}
+    for f in findings:
+        said.setdefault(f["id"], set()).add(f["status"])
+    crashed = any(cid.startswith("wbc_c_") and "fail" in words for cid, words in said.items())
+    return not crashed and all(said.get(cid) and said[cid] <= ok for cid, ok in SAFETY_CHECKS.items())
 
 
 def _add(checks: list, check_id: str, status: str, note: str) -> None:
@@ -203,8 +214,8 @@ def verify_submission(args: argparse.Namespace) -> dict:
     dry_run = bool(present) and all(dummy.is_dummy(_run_files(runs_dir / r)[0]) for r in present)
     args.allow_fake = args.allow_fake or dry_run  # the ready-made dry run may pass; prepublish never puts it on the board
     contract = _contract_findings(sub_dir, args.allow_fake, bench_root)
-    if any(c["status"] == "fail" and c["id"] in UNSAFE for c in contract):
-        art_root = None                                      # never open a file for grading that failed a safety check
+    if not safe_to_grade(contract):
+        art_root = None                                      # no file is opened for grading without all safety checks
     for name in present:
         run_dir = runs_dir / name
         audit_end = audit_end or time.monotonic() + recompute.TOTAL_SECONDS
@@ -348,6 +359,7 @@ def _run_one(run_dir: Path, name: str, bench, weightbench_verify, art_root: Path
         flags = [clean_text(f, 40) for f in (result.get("audit_flags") or []) if isinstance(f, str)][:20]
         if isinstance(result.get("s_wb"), (int, float)) and not isinstance(result.get("s_wb"), bool):
             claimed = float(result["s_wb"])
+            claimed = claimed if math.isfinite(claimed) else None
     if not infra and task in bench.REGISTRY and result is not None and not problems:
         rep = weightbench_verify(run_dir)
         if not rep.ok:
@@ -357,7 +369,7 @@ def _run_one(run_dir: Path, name: str, bench, weightbench_verify, art_root: Path
         if problem:
             failed_rs = True
             problems.append(problem)
-        elif claimed is None or abs(score - claimed) > TOL:
+        elif claimed is None or not abs(score - claimed) <= TOL:
             mismatch = True
             problems.append(f"re-scored {score!r} differs from result.json s_wb {claimed!r}")
     output_tokens = None
@@ -383,7 +395,7 @@ def _run_one(run_dir: Path, name: str, bench, weightbench_verify, art_root: Path
            "sample": sample if isinstance(sample, int) else 0,
            "score_ours": score, "score_claimed": claimed, "counted": counted, "valid": bool(valid),
            "quarantined": quarantined, "flags": flags, "level": meta.get("level") if isinstance(meta.get("level"), int) else None,
-           "output_tokens": output_tokens, "wall_s": float(wall) if isinstance(wall, (int, float)) and not isinstance(wall, bool) else None,
+           "output_tokens": output_tokens, "wall_s": float(wall) if isinstance(wall, (int, float)) and not isinstance(wall, bool) and math.isfinite(wall) else None,
            "infra": infra, "files": files, "log_sha256": log_hash(run_dir, files),
            "tuned": bool((meta.get("provenance") if isinstance(meta.get("provenance"), dict) else {}).get("tuned_on_benchmark", True)),
            "harness_verified": fingerprint.verified(harness, run_dir),

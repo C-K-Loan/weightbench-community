@@ -21,7 +21,10 @@ def problem(path: Path) -> str | None:
         rep = common.read_json_file(path, limit=LIMIT)
     except common.Refused as e:
         return str(e)
-    errors = common.schema_errors(rep, "report.schema.json") + common.report_limits_errors(rep)
+    try:
+        errors = common.schema_errors(rep, "report.schema.json") or common.report_limits_errors(rep)
+    except Exception as e:  # an odd report is a reject, never a failed job
+        errors = [type(e).__name__]
     return "the report does not follow the schema" if errors else None
 
 

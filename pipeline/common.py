@@ -9,6 +9,7 @@ import contextlib
 import fcntl
 import hashlib
 import json
+import math
 import os
 import re
 import sys
@@ -115,6 +116,13 @@ def make_hub(spec: str):
 
 def report_limits_errors(rep: dict) -> list[str]:
     """The bounds the strict report schema cannot express with wbc.schema: numbers, list sizes, file names."""
+    try:
+        return _report_limits(rep)
+    except (AttributeError, TypeError, KeyError, ValueError, OverflowError):
+        return ["the report has the wrong shape"]
+
+
+def _report_limits(rep: dict) -> list[str]:
     errs: list[str] = []
     if not (isinstance(rep.get("pr"), int) and 1 <= rep["pr"] <= 1_000_000):
         errs.append("pr out of range")
@@ -129,6 +137,10 @@ def report_limits_errors(rep: dict) -> list[str]:
     if len(rep.get("checks", [])) > 1000 or len(rep.get("runs", [])) > 2000:
         errs.append("too many checks or runs")
     for run in rep.get("runs", []):
+        for key in ("score_claimed", "wall_s"):
+            value = run.get(key)
+            if isinstance(value, float) and not math.isfinite(value):
+                errs.append(f"run {clean_text(run.get('run_id'), 40)}: {key} is not a finite number")
         for key in ("score_ours",):
             value = run.get(key)
             if value is not None and not (isinstance(value, (int, float)) and 0 <= value <= 1):
@@ -238,6 +250,8 @@ def publish_board(hub, message: str, tmp_dir: Path) -> None:
     def step():
         page = hub.head(PUBLIC_BOARD_REPO)  # before reading: whoever writes the page after this makes our write fail
         raw = hub.read(BOARD_REPO, "board.json")
+        if raw is None:
+            raise HubError("the stored board could not be read; the page was not updated")
         local = tmp_dir / "public.json"
         local.write_bytes(raw)
         hub.commit(PUBLIC_BOARD_REPO, {"data/board.json": local}, message, parent=page)

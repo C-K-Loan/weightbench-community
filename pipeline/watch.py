@@ -11,7 +11,7 @@ Turns: the author served longest ago goes next, with their oldest pull request. 
 A start that fails is our fault (GitHub, pip, the benchmark repo, the hub): it does not count as one of the author's checks,
 and it is tried again after growing pauses for 24 hours.
 State: a JSON file {"started": {"<num>": "<sha>"}, "over_limit": ["<num>"], ...}, written atomically. A file that cannot be
-read is kept as <name>.broken-<time> and the state is built again from what the hub shows.
+read is kept as <name>.broken-<time>. When it is broken or missing, it is built again from what the hub shows.
 """
 from __future__ import annotations
 
@@ -24,13 +24,14 @@ import subprocess
 import time
 from pathlib import Path
 
-from pipeline import common
+from pipeline import common, gh_run
 
 MAX_OPEN_PER_AUTHOR = 3
 MAX_CHECKS_PER_DAY = 12  # per author
 MAINTAINER, MAINTAINER_CHECKS_PER_DAY = "CKL", 40  # our own tests do not wait
 RETRY_FIRST, RETRY_MAX, RETRY_FOR = 60, 3600, 86400  # seconds: first pause (doubles), longest pause, then we give up
 TELL_AFTER = 3  # failures of ours before the contributor is told
+LEFTOVER_EVERY = 10  # cycles between two clean-ups of intake releases
 
 
 def rebuild_state(hub) -> dict:
@@ -67,8 +68,8 @@ def load_state(path: Path, hub=None) -> dict:
         except ValueError:
             state = None
             os.replace(path, path.with_name(f"{path.name}.broken-{int(time.time())}"))
-    if state is None:  # no file and a broken one beside it: an earlier rebuild did not get to the end
-        state = rebuild_state(hub) if any(path.parent.glob(path.name + ".broken-*")) else {}
+    if state is None:  # missing or broken: what is done already is read from the hub
+        state = rebuild_state(hub) if hub is not None else {}
     state.setdefault("started", {})
     state.setdefault("over_limit", [])
     return state
@@ -96,6 +97,13 @@ def cycle(hub, state: dict, template: list[str], timeout: int = 120, save=lambda
     over: set[int] = set()
     failed = state.setdefault("failed", {})
     served = state.setdefault("served", {})
+
+    def say(num: int, text: str) -> None:  # a comment that fails never stops the cycle
+        try:
+            hub.comment(common.INBOX, num, text)
+        except Exception as e:
+            actions.append({"action": "error", "why": f"comment on {num}: {type(e).__name__}"})
+
     while True:
         try:
             opened = sorted((p for p in hub.list_prs(common.INBOX) if p["status"] == "open"), key=lambda p: p["num"])
@@ -107,6 +115,10 @@ def cycle(hub, state: dict, template: list[str], timeout: int = 120, save=lambda
         queue = []
         for p in opened:
             num, sha, author = int(p["num"]), str(p["sha"]), str(p["author"])
+            if not common.user_ok(author):  # it goes into the start command
+                if not any(a.get("num") == num for a in actions):
+                    actions.append({"action": "skipped", "num": num, "why": "author name not allowed"})
+                continue
             seen_per_author[author] = seen_per_author.get(author, 0) + 1
             if seen_per_author[author] > MAX_OPEN_PER_AUTHOR:
                 if num not in over:
@@ -114,8 +126,7 @@ def cycle(hub, state: dict, template: list[str], timeout: int = 120, save=lambda
                     if str(num) not in state["over_limit"]:
                         state["over_limit"].append(str(num))
                         save()
-                        hub.comment(common.INBOX, num, f"not checked: more than {MAX_OPEN_PER_AUTHOR} open pull requests "
-                                                       "from this author; close one first")
+                        say(num, f"not checked: more than {MAX_OPEN_PER_AUTHOR} open pull requests from this author; close one first")
                     actions.append({"action": "over_limit", "num": num})
                 continue
             if state["started"].get(str(num)) == sha or (num, sha) in tried:
@@ -134,17 +145,24 @@ def cycle(hub, state: dict, template: list[str], timeout: int = 120, save=lambda
             if str(num) not in state.setdefault("told_to_wait", []):
                 state["told_to_wait"].append(str(num))
                 save()
-                hub.comment(common.INBOX, num, f"in the queue: we run at most {limit} checks per author in 24 hours. "
-                                               "This one starts by itself later, you do not have to do anything")
+                say(num, f"in the queue: we run at most {limit} checks per author in 24 hours. "
+                         "This one starts by itself later, you do not have to do anything")
                 actions.append({"action": "waits", "num": num, "why": "checks per day used up"})
             continue
         start = time.time()
+        last = served.get(author)
         state["checks"][author] = day + [start]
         served[author] = start
-        save()  # before the start: when the state cannot be written, nothing is started
+        try:
+            save()  # before the start: when the state cannot be written, nothing is started
+        except BaseException:  # and then the author has not used a check or a turn
+            state["checks"][author] = day
+            served.pop(author) if last is None else served.update({author: last})
+            raise
         argv = argv_for(template, num, sha, author)
         try:
-            rc = subprocess.run(argv, shell=False, timeout=timeout, check=False).returncode
+            rc = subprocess.run(argv, shell=False, timeout=timeout, check=False,
+                                env={**os.environ, "WBC_START_LIMIT": str(timeout)}).returncode
         except (OSError, subprocess.TimeoutExpired) as e:
             rc = f"{type(e).__name__}"
         key = f"{num}:{sha}"
@@ -160,16 +178,14 @@ def cycle(hub, state: dict, template: list[str], timeout: int = 120, save=lambda
                            "next": time.time() + min(RETRY_FIRST * 2 ** min(tries - 1, 20), RETRY_MAX)}
             if tries == TELL_AFTER:  # once; the next tries say nothing
                 save()
-                try:
-                    hub.comment(common.INBOX, num, "The check could not run yet. This is a problem on our side, not yours. "
-                                                   "We try again by ourselves for 24 hours, you do not have to do anything.")
-                except Exception as e:
-                    actions.append({"action": "error", "why": f"comment on {num}: {type(e).__name__}"})
+                say(num, "The check could not run yet. This is a problem on our side, not yours. "
+                         "We try again by ourselves for 24 hours, you do not have to do anything.")
             if time.time() - was["first"] >= RETRY_FOR:
-                hub.comment(common.INBOX, num, f"The check could not run at {sha[:12]}, and this is not your fault. The maintainers "
-                                               "have to look at it; pushing a new commit starts it again.")
-                state["started"][str(num)] = sha
+                state["started"][str(num)] = sha  # the state first: a comment that fails never starts it again
                 failed.pop(key)
+                save()
+                say(num, f"The check could not run at {sha[:12]}, and this is not your fault. The maintainers "
+                         "have to look at it; pushing a new commit starts it again.")
         save()
         actions.append({"action": "started", "num": num, "sha": sha, "rc": rc})
 
@@ -180,7 +196,6 @@ def remove_leftovers(template: list[str]) -> None:
         return
     opt = dict(zip(template, template[1:]))
     if "--repo" in opt and "--work" in opt:
-        from pipeline import gh_run
         for name in gh_run.cleanup(opt["--repo"], Path(opt["--work"])):
             print(json.dumps({"action": "removed", "leftover": name}), flush=True)
 
@@ -191,7 +206,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--state", required=True)
     ap.add_argument("--run", required=True, help="start command, e.g. 'gh workflow run verify.yml -f pr={num}'")
     ap.add_argument("--once", action="store_true")
-    ap.add_argument("--timeout", type=int, default=2400, help="seconds for one start command")
+    ap.add_argument("--timeout", type=int, default=2400, help="seconds for one start command; for gh_run at least what it needs")
     ap.add_argument("--interval", type=int, default=300)
     ap.add_argument("--cycles", type=int, default=0, help="stop after N cycles (0 = forever)")
     a = ap.parse_args(argv)
@@ -202,12 +217,15 @@ def main(argv: list[str] | None = None) -> int:
     state_path = Path(a.state)
     cycles = 1 if a.once else a.cycles
     n = 0
-    try:
-        remove_leftovers(template)
-    except Exception as e:  # tidying up never keeps the watcher from starting
-        print(json.dumps({"action": "error", "why": f"leftovers: {type(e).__name__}: {str(e)[:200]}"}), flush=True)
+    if "pipeline.gh_run" in template:
+        a.timeout = max(a.timeout, gh_run.START_LIMIT)
     state = None
     while True:
+        if n % LEFTOVER_EVERY == 0:
+            try:
+                remove_leftovers(template)
+            except Exception as e:  # tidying up never stops the watcher
+                print(json.dumps({"action": "error", "why": f"leftovers: {type(e).__name__}: {str(e)[:200]}"}), flush=True)
         actions = []
         try:
             if state is None:  # read again every time, so a change by hand counts

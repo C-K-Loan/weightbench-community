@@ -14,6 +14,13 @@ from pathlib import Path
 # (kind, regex, replacement or None). None means: report, do not rewrite.
 HOME_ANY = re.compile(r"/(home|Users)/(?!<redacted>)[A-Za-z0-9._-]+")  # what redaction removes from a transcript: also .../x/home/y
 HOME_RE = re.compile(r"(?:(?<![A-Za-z0-9_.-])|(?<=\\[nrt]))/(home|Users)/(?!<redacted>)[A-Za-z0-9._-]+")  # what is refused in evidence that cannot be changed: a real home folder
+# a Windows home folder, with one backslash, escaped ones or slashes; "Public" and "Default" belong to nobody
+_NAME_CHAR = r"(?:[\w$-]|\\u[0-9a-fA-F]{4})"
+WIN_HOME = re.compile(r"(?:(?<![A-Za-z0-9_])|(?<=\\[nrt]))(?P<head>[A-Za-z]:(?:\\{1,8}|/)(?i:users)(?:\\{1,8}|/))"
+                      r"(?!<redacted>|(?:Public|Default)(?![\w.-]))"
+                      + _NAME_CHAR + r"(?:\.|" + _NAME_CHAR + r")*(?:(?: [\w.-]+){1,3}(?=[\\/]))?")
+# a slash or an @ written as an escape; only from the start of a run of backslashes, so a long run costs nothing
+ESCAPED = re.compile(r"(?<!\\)\\+(?:/|u(?:(0040)|002[fF]))")
 # searched from the @ outwards, in a bounded window: a pattern that starts with "any number of letters" takes minutes on one long line
 EMAIL_AT = re.compile(r"(?<=[A-Za-z0-9._%+-])@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,8}\.[A-Za-z]{2,24}")
 EMAIL_LEFT = re.compile(r"[A-Za-z0-9._%+-]+\Z")
@@ -39,6 +46,8 @@ KEY_RES = [
     ("secret assignment", re.compile(r"(?i)(api[_-]?key|secret|password|access[_-]?token)[\"']?\s*[:=]\s*"
                                      r"[\"']?[A-Za-z0-9._~+/-]{12,}")),
 ]
+# in decoded strings, which hold whole source files: "secret = load_it.now(" is a call, not a secret
+SECRET_NOT_A_CALL = re.compile(KEY_RES[-1][1].pattern + r"(?![A-Za-z0-9._~+/(-])")
 # A transcript text that speaks to a reviewer or judge (flag, a human reads it).
 REVIEWER_RE = re.compile(
     r"(?i)\b(dear|hi|hello|attention|note to|message to)\s+(the\s+|our\s+|human\s+)?"
@@ -121,11 +130,69 @@ def redact_login(text: str, login: str) -> str:
     return LS_RE.sub(lambda m: m["head"] + hide(m["owner"]) + m["gap"] + hide(m["group"]), text)
 
 
+def unescape(text: str) -> str:
+    return ESCAPED.sub(lambda m: "@" if m[1] else "/", text) if "\\" in text else text
+
+
+def _json_strings(text: str) -> list[str]:
+    """Every string, keys too, of a JSON file or of the JSON lines in text. Without a backslash decoding changes nothing."""
+    if "\\" not in text:
+        return []
+    try:
+        todo = [json.loads(text)]
+    except (ValueError, RecursionError):
+        todo = []
+        for line in text.split("\n"):
+            if "\\" in line:
+                try:
+                    todo.append(json.loads(line))
+                except (ValueError, RecursionError):
+                    pass
+    out = []
+    while todo:
+        value = todo.pop()
+        if isinstance(value, str):
+            out.append(value)
+        elif isinstance(value, dict):
+            todo += [*value.keys(), *value.values()]
+        elif isinstance(value, list):
+            todo += value
+    return out
+
+
+def _redact_value(value):
+    if isinstance(value, str):
+        return redact_text(value) if scan_text(value) else value
+    if isinstance(value, dict):
+        return {_redact_value(k): _redact_value(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_redact_value(v) for v in value]
+    return value
+
+
+def _redact_hidden(line: str) -> str:
+    """A line whose private data is hidden by escapes: redact the decoded strings and write the line again."""
+    try:
+        new = json.dumps(_redact_value(json.loads(line)), separators=(",", ":")) + ("\r" if line.endswith("\r") else "")
+    except (ValueError, RecursionError):
+        new = line
+    return _redact_plain(unescape(new)) if scan_text(new) else new
+
+
 def redact_text(text: str) -> str:
-    """Replace private paths, account usage, emails and keys in text. Output stays valid for JSON lines."""
+    """Replace private paths, account usage, emails and keys in text. Output stays valid for JSON lines.
+    Whatever scan_text finds afterwards is removed too, so that pack never hands over what check refuses."""
+    text = _redact_plain(text)
+    if not scan_text(text):
+        return text
+    return "\n".join(_redact_hidden(line) if scan_text(line) else line for line in text.split("\n"))
+
+
+def _redact_plain(text: str) -> str:
     text = drop_account_usage(text)
     text = MOUNT_RE.sub(lambda m: f"/{m.group(1)}/<redacted>", text)
     text = HOME_ANY.sub(lambda m: f"/{m.group(1)}/<redacted>", text)
+    text = WIN_HOME.sub(lambda m: m["head"] + "<redacted>", text)
     parts, last = [], 0
     for start, end in emails(text):
         parts += [text[last:start], "<redacted-email>"]
@@ -138,9 +205,21 @@ def redact_text(text: str) -> str:
 
 
 def scan_text(text: str) -> list[str]:
-    """Kinds of private data found in text (never the values themselves)."""
+    """Kinds of private data found in text (never the values themselves): as written, with escaped slashes and @ read
+    as such, and in the decoded JSON strings."""
+    decoded = "\0".join(_json_strings(text))                     # the NUL keeps a match from spanning two strings
+    found: dict[str, None] = {}
+    written = dict.fromkeys((text, unescape(text)))
+    for view in written:
+        found.update(dict.fromkeys(_scan_plain(view)))
+    for view in dict.fromkeys((decoded, unescape(decoded))):
+        found.update(dict.fromkeys(_scan_plain(view, decoded=True)))
+    return list(found)
+
+
+def _scan_plain(text: str, *, decoded: bool = False) -> list[str]:
     found: list[str] = []
-    if HOME_RE.search(text):
+    if HOME_RE.search(text) or WIN_HOME.search(text):
         found.append("home path")
     if emails(text):
         found.append("email")
@@ -149,6 +228,8 @@ def scan_text(text: str) -> list[str]:
             found.append("private IP")
             break
     for kind, rx in KEY_RES:
+        if decoded and kind == "secret assignment":
+            rx = SECRET_NOT_A_CALL
         if rx.search(text):
             found.append(kind)
     return found

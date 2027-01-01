@@ -232,7 +232,7 @@ def _npz_problems(path: Path) -> list[str]:
     problems: list[str] = []
     try:
         zf = zipfile.ZipFile(path)
-    except (zipfile.BadZipFile, OSError) as e:
+    except Exception as e:
         return [f"not a valid npz archive ({type(e).__name__})"]
     with zf:
         infos = zf.infolist()
@@ -247,18 +247,18 @@ def _npz_problems(path: Path) -> list[str]:
         if problems:
             return problems
         for info in infos:
-            with zf.open(info) as fh:
-                try:
+            try:
+                with zf.open(info) as fh:
                     version = np.lib.format.read_magic(fh)
                     if version == (1, 0):
                         shape, fortran, dtype = np.lib.format.read_array_header_1_0(fh)
                     else:
                         shape, fortran, dtype = np.lib.format.read_array_header_2_0(fh)
-                except Exception as e:
-                    problems.append(f"member {info.filename}: bad npy header ({type(e).__name__})")
-                    continue
-                if dtype.hasobject or dtype.kind in ("O", "V"):
-                    problems.append(f"member {info.filename}: object or structured array (no pickle)")
+            except Exception as e:
+                problems.append(f"member {info.filename}: bad npy header ({type(e).__name__})")
+                continue
+            if dtype.hasobject or dtype.kind in ("O", "V"):
+                problems.append(f"member {info.filename}: object or structured array (no pickle)")
     if problems:
         return problems
     try:
@@ -792,7 +792,10 @@ def c_privacy(ctx: Ctx):
         if not p.is_file() or p.suffix not in (".json", ".jsonl", ".md"):
             continue
         rel = p.relative_to(ctx.root).as_posix()
-        text = p.read_text(encoding="utf-8", errors="replace")
+        data = p.read_bytes()
+        text = data.decode("utf-8", errors="replace")
+        if b"\0" in data or text.encode("utf-8") != data:   # UTF-16 and the like hide text from the scan
+            out.append(_f("privacy", FAIL, f"{rel}: not a UTF-8 text file (save it as UTF-8)"))
         for kind in sorted(set(redact.scan_text(text))):
             out.append(_f("privacy", FAIL, f"{rel}: contains {kind} (rejected; redaction only in transcript)"))
     return out or [_f("privacy", PASS, "no private data found in any text file")]
@@ -814,7 +817,7 @@ def c_reviewer_text(ctx: Ctx):
 @check
 def c_experiment(ctx: Ctx):
     """Contract 4 and 5b: one factor, own baseline, same tasks and repeats, dated before the first run."""
-    kinds = [rc.run["kind"] for rc in ctx.runs if rc.run]
+    kinds = [rc.run.get("kind") for rc in ctx.runs if rc.run]
     has_file = ctx.experiment is not None or ctx.experiment_err is not None
     if "experiment" not in kinds:
         if has_file:
@@ -824,7 +827,7 @@ def c_experiment(ctx: Ctx):
         return [_f("experiment", FAIL, "kind experiment without a readable experiment.json")]
     exp = ctx.experiment
     out = []
-    runs = [rc for rc in ctx.runs if rc.run and rc.run["kind"] == "experiment"]
+    runs = [rc for rc in ctx.runs if rc.run and rc.run.get("kind") == "experiment"]
     if any(rc.run["experiment"] != exp.get("experiment") for rc in runs):
         out.append(_f("experiment", FAIL, "a run names another experiment"))
     field = exp.get("field_changed", "")

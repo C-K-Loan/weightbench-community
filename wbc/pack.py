@@ -216,11 +216,14 @@ def _copy_run(src: Path, dst: Path, run_id: str) -> dict:
         target.parent.mkdir(parents=True, exist_ok=True)
         if rel == "transcript.jsonl":
             original_sha = sha256_file(p)
-            text = p.read_text(encoding="utf-8", errors="surrogateescape")
-            new = redact_login(redact_text(text), _login())
-            if new != text:
+            raw = p.read_bytes()
+            # check refuses what is not UTF-8 text, so pack hands over UTF-8: bad bytes are replaced, NULs dropped
+            wide = raw[:2] in (b"\xff\xfe", b"\xfe\xff")
+            text = raw.decode("utf-16" if wide else "utf-8", errors="replace").replace("\0", "")
+            new = redact_login(redact_text(text), _login()).encode("utf-8", errors="replace")
+            if new != raw:
                 redacted = True
-                target.write_text(new, encoding="utf-8", errors="surrogateescape")
+                target.write_bytes(new)
             else:
                 shutil.copyfile(p, target)
         else:

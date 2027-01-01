@@ -2,7 +2,7 @@
 name: benchmark-participation
 description: Run WeightBench (arXiv 2611.18553) with an AI agent, label it with the 13 experiment design axes and its full config, design a one-factor experiment, and submit complete run folders as a pull request to the shared Hugging Face dataset. Use when asked to take part in the benchmark, test a model or an agent team on it, plan or label a WeightBench experiment, check whether a run is valid and comparable, or package and submit traces.
 metadata:
-  version: "1.4.1"
+  version: "1.5.0"
 ---
 
 # Benchmark participation
@@ -28,7 +28,7 @@ Use the venv: Ubuntu 24 refuses a plain `pip install` (`externally-managed-envir
 
 The dummy opens a pull request with a ready-made dummy; the bot checks it, answers after about 3 minutes and closes it. If the answer comes, the login and the way in work. It never reaches the board.
 
-**Version.** This is version 1.4.1 of the skill; `skill/CHANGELOG.md` says what changed, `KNOWN-LIMITS.md` lists known limits and bugs. Before you start, compare with the newest one: `curl -s https://raw.githubusercontent.com/C-K-Loan/weightbench-community/main/skill/SKILL.md | grep -m1 version:`. If yours is older, run `git pull` in the weightbench-community folder first. Do not switch versions in the middle of an experiment. `wbc pack` writes the version into `submission.json` as `skill_version`.
+**Version.** This is version 1.5.0 of the skill; `skill/CHANGELOG.md` says what changed, `KNOWN-LIMITS.md` lists known limits and bugs. Before you start, compare with the newest one: `curl -s https://raw.githubusercontent.com/C-K-Loan/weightbench-community/main/skill/SKILL.md | grep -m1 version:`. If yours is older, run `git pull` in the weightbench-community folder first. Do not switch versions in the middle of an experiment. `wbc pack` writes the version into `submission.json` as `skill_version`.
 
 **Status.** The shared dataset is `CKL/weightbench-inbox` and it is public. Everything you send is public at once, so get your human's yes before you submit.
 
@@ -334,6 +334,8 @@ This is a cut-down example with example values; the contract lists every require
 - `config_sha256` and the `files` hashes: SHA-256, as the contract describes. Intake computes them again.
 
 **Remove private data**, on a copy, and only in `transcript.jsonl`.
+
+The check refuses text files that are not UTF-8, and private data in any spelling, including Windows home folders (`C:\Users\<name>`) and escaped forms inside JSON.
 
 `wbc pack` redacts `transcript.jsonl` and records `transcript_sha256_original`. This includes your login name where `ls -l` output shows it as owner or group. It takes the name of the account that runs `pack`, and it does not catch the name elsewhere (`whoami`, `id`), so look yourself. No other file may be changed. To check it by hand on a copy:
 

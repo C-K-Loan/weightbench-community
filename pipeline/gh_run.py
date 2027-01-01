@@ -5,9 +5,12 @@ fetch here (the token stays here) -> hand the files to GitHub as a release file 
 login -> take back only its report -> gray entry. The release file is removed at the end.
 Exit 0: the contributor has an answer (ok, refused, incomplete). Exit 1: something of ours failed; the watcher tries again.
 It stops itself after --deadline seconds, before the watcher would kill it, so that it can still clean up.
+A job that the job's own time limit cut off during the check is answered and counts as one check; a job that did not
+start, or failed otherwise, is ours and is tried again.
 """
 import argparse
 import json
+import os
 import re
 import shutil
 import signal
@@ -21,7 +24,14 @@ from pathlib import Path
 from pipeline import common, fetch, prepublish
 
 
-DEADLINE = 2100  # seconds; the watcher kills after 2400
+DEADLINE = 2100  # seconds, for a watcher that does not say how long it waits (it kills after 2400)
+WAIT = 1800
+JOB_MINUTES = 30  # timeout-minutes of .github/workflows/verify.yml
+QUEUE_ALLOWANCE = 900
+LONG_WAIT = JOB_MINUTES * 60 + QUEUE_ALLOWANCE
+LONG_DEADLINE = LONG_WAIT + 600  # fetch, upload and the board
+START_LIMIT = LONG_DEADLINE + 300  # what the watcher has to wait for the long times to apply
+CHECK_STEP = "verify inside the sandbox"
 LEFTOVER_AGE = 7200
 
 
@@ -62,7 +72,28 @@ def answer(hub, pr: int, sha: str, author: str, status: str, note: str, work: Pa
         text += "\n\nPush what is missing; the new commit is checked by itself."
     if prepublish.tell_once(hub, pr, sha, text, work / "told", "told") == "failed":
         out["status"] = "failed"
+    try:
+        prepublish.drop_pending(hub, pr, work / "board")  # the scores of an earlier commit no longer stand
+    except Exception as e:
+        print(f"pull request {pr}: the pending entry was not removed: {type(e).__name__}", file=sys.stderr)
+        out["status"] = "failed"
     return out
+
+
+def over_time(repo: str, job_id) -> bool:
+    """Did the job's own time limit cut off the check itself?"""
+    for j in json.loads(gh("run", "view", str(job_id), "--repo", repo, "--json", "jobs")).get("jobs", []):
+        if not (j.get("startedAt") and j.get("completedAt")):
+            continue
+        took = datetime.fromisoformat(j["completedAt"].replace("Z", "+00:00")) - datetime.fromisoformat(j["startedAt"].replace("Z", "+00:00"))
+        if took.total_seconds() >= JOB_MINUTES * 60 - 30 and any(
+                s.get("name", "").startswith(CHECK_STEP) and s.get("conclusion") in ("cancelled", "timed_out") for s in j.get("steps", [])):
+            return True
+    return False
+
+
+def clean(e: Exception) -> str:
+    return common.clean_text(f"{type(e).__name__}: {e}", 300)
 
 
 def gh(*args) -> str:
@@ -78,7 +109,7 @@ def plain(info: tarfile.TarInfo) -> tarfile.TarInfo:
     return info
 
 
-def run(hub, pr: int, sha: str, author: str, repo: str, work: Path, wait: int = 1800, step: int = 10) -> dict:
+def run(hub, pr: int, sha: str, author: str, repo: str, work: Path, wait: int = WAIT, step: int = 10) -> dict:
     work = work / f"pr-{pr}-{sha[:12]}-{int(time.time())}"
     work.mkdir(parents=True, exist_ok=False)
     try:
@@ -111,11 +142,19 @@ def _run(hub, pr: int, sha: str, author: str, repo: str, work: Path, wait: int, 
             if job and job["status"] == "completed":
                 break
             time.sleep(step)
-        if not job or job["status"] != "completed" or job["conclusion"] != "success":
+        if not job or job["status"] != "completed":
+            return {"status": "failed", "job": job}
+        if job["conclusion"] != "success":
+            if job["conclusion"] in ("cancelled", "timed_out", "failure") and over_time(repo, job["databaseId"]):
+                return answer(hub, pr, sha, author, "refused", f"the check ran into its time limit of {JOB_MINUTES} minutes. "
+                              "Make the submission smaller or faster to check, and push a new commit", work, job=job["url"])
             return {"status": "failed", "job": job}
         gh("run", "download", str(job["databaseId"]), *wf, "--name", "report", "--dir", str(work / "out"))
     finally:
-        gh("release", "delete", tag, *wf, "--yes", "--cleanup-tag")
+        try:
+            gh("release", "delete", tag, *wf, "--yes", "--cleanup-tag")
+        except Exception as e:  # a result we have is not thrown away; the watcher removes the leftover later
+            print(f"release {tag} not removed: {clean(e)}", file=sys.stderr)
     rep = common.read_json_file(work / "out" / "report.json", limit=2 * 1024 * 1024)
     if (rep.get("pr"), rep.get("sha"), rep.get("author")) != (pr, sha, author):
         return {"status": "failed", "note": "the report is for another submission", "job": job["url"]}
@@ -131,14 +170,16 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--hub", required=True); ap.add_argument("--pr", type=int, required=True); ap.add_argument("--sha", required=True)
     ap.add_argument("--author", required=True); ap.add_argument("--repo", required=True); ap.add_argument("--work", type=Path, required=True)
-    ap.add_argument("--deadline", type=int, default=DEADLINE)
+    ap.add_argument("--deadline", type=int)
     a = ap.parse_args()
+    long = int(os.environ.get("WBC_START_LIMIT") or 0) >= START_LIMIT
     signal.signal(signal.SIGALRM, _out_of_time)
-    signal.alarm(a.deadline)
+    deadline = a.deadline or (LONG_DEADLINE if long else DEADLINE)
+    signal.alarm(deadline)
     try:
-        out = run(common.make_hub(a.hub), a.pr, a.sha, a.author, a.repo, a.work)
+        out = run(common.make_hub(a.hub), a.pr, a.sha, a.author, a.repo, a.work, wait=LONG_WAIT if long else WAIT)
     except Deadline:
-        out = {"status": "failed", "note": f"not done after {a.deadline} seconds"}
+        out = {"status": "failed", "note": f"not done after {deadline} seconds"}
     finally:
         signal.alarm(0)
     print(json.dumps(out, sort_keys=True))

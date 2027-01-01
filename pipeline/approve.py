@@ -8,6 +8,7 @@ is downloaded again, and every file of every run folder is hashed and compared w
 submission folder is copied to runs:submissions/<user>/<id>/, and the board entry becomes approved with its
 trace_path. The author cannot approve their own submission unless --own-runs is given; that is recorded in
 the board's changes.
+approve on an entry that is approved already only closes its pull request, if that failed before.
 reject: the pending entry is removed, a line goes into changes, the pull request is commented and closed.
 """
 from __future__ import annotations
@@ -128,6 +129,9 @@ def approve(hub, pr: int, by: str, *, own_runs: bool, tmp_dir: Path, now: str | 
     board = common.read_board(hub)
     entry_id = f"{author}/{rep['submission_id']}"
     entry = next((e for e in board["entries"] if e["id"] == entry_id), None)
+    if entry is not None and entry["status"] == "approved" and entry["pr"] == pr:   # only the closing failed last time
+        hub.close_pr(common.INBOX, pr, clean_text(f"accepted by {entry['approved_by']} at {meta['sha'][:12]}", 200))
+        return {"action": "closed", "id": entry_id, "pr": pr}
     if entry is None or entry["status"] != "pending" or entry["pr"] != pr:
         raise Refused("no pending board entry for this pull request")
     dl = tmp_dir / "download"
@@ -198,6 +202,8 @@ def reject(hub, pr: int, by: str, reason: str, *, tmp_dir: Path, now: str | None
         rev = hub.head(common.BOARD_REPO)
         board = common.read_board(hub, rev)
         gone = [e["id"] for e in board["entries"] if e["pr"] == pr and e["status"] == "pending"]
+        if not gone and any(e["pr"] == pr and e["status"] == "approved" for e in board["entries"]):
+            raise Refused(f"pull request {pr} is approved; run approve again to close it")
         if not is_open and not gone:
             raise Refused(f"pull request {pr} is not open and has no pending entry")
         board["entries"] = [e for e in board["entries"] if not (e["pr"] == pr and e["status"] == "pending")]
