@@ -29,8 +29,8 @@ function methodBody(m, M) {
       ["Limits", ["At most 200 turns. 1, 2 or 3 hours per task, see part 4. Stopped after 30 minutes without output.", "No spending or token limit was set."]],
       ["Feedback", "The agent never sees its score. 6 of the 21 tasks allow test runs of the network (20 or 50, counted). The other 15 allow none."],
       ["Training", "Forbidden: no gradient descent and no estimated gradients."],
-      ["Runs", [`${runs.length} runs, ${M.start.slice(0, 16).replace("T", " ")} to ${M.stop.slice(0, 16).replace("T", " ")} (Central European Time, end of first and last run)`, "One run per task. Dead neurons, 1 layer has two; the first one counts, as fixed by sample order."]],
-      ["Seeds", ["Seed 0 builds the task's network. The sample number only names the repeat: 62, the paper's first number, and 63 for the second run.", "The model's own randomness cannot be fixed, so a rerun will give other scores."]],
+      ["Runs", [`${runs.length} runs, ${M.start.slice(0, 16).replace("T", " ")} to ${M.stop.slice(0, 16).replace("T", " ")} (Central European Time, end of first and last run)`, "Three runs per task."]],
+      ["Seeds", ["Seed 0 builds the task's network. The sample number only names the repeat; 62 is the paper's first number.", "The model's own randomness cannot be fixed, so a rerun will give other scores."]],
       ["Computer", "One desktop: AMD Ryzen 7 5700G, 16 threads, 125 GB memory, Linux. At low priority, up to 3 runs at once. No graphics card during the runs."],
       ["Software", "Python 3.12.12, numpy 2.5.4, scipy 1.18.1, torch 2.15.0 (CPU), jax 0.9.0, gymnasium 1.4.0, minatar 1.0.15, bubblewrap 0.11.0"]]); }
 

@@ -38,4 +38,6 @@ main{max-width:1500px}
 .dr{display:grid;grid-template-columns:1.1fr repeat(4,1fr);gap:4px 16px;align-items:center;border-top:1.5px solid var(--line);padding:7px 0}.dr.top{border:0;padding-top:0;font:600 13px var(--mono)}.dr .mark{min-width:0}.dr .num{display:block;font:12.5px var(--mono);margin-top:4px}.dr .who1{display:none}.duelt .note1{max-width:none}
 @media(max-width:760px){.dr{grid-template-columns:1fr 1fr}.dr>b{grid-column:1/-1}.dr.top{display:none}.dr .who1{display:block;font:11.5px var(--mono);color:var(--text2);margin-bottom:4px}}
 
+.lb .name{flex-wrap:wrap;row-gap:0}
+
 @media(max-width:640px){.tabs{flex-wrap:wrap;border-radius:18px;font-size:11.5px;letter-spacing:0}.tabs a{white-space:nowrap}}
