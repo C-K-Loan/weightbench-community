@@ -206,7 +206,7 @@ def verify_submission(args: argparse.Namespace) -> dict:
     score_mismatch: list[str] = []
     added_flags: list[tuple[str, list[str]]] = []
     unseen: list[tuple[str, str]] = []
-    audit_end = None
+    audit_left = [recompute.TOTAL_SECONDS]                   # only the audit itself uses it up, not the scoring between
     systems: set[tuple] = set()
     fake = False
     levels: list[str] = []
@@ -218,9 +218,8 @@ def verify_submission(args: argparse.Namespace) -> dict:
         art_root = None                                      # no file is opened for grading without all safety checks
     for name in present:
         run_dir = runs_dir / name
-        audit_end = audit_end or time.monotonic() + recompute.TOTAL_SECONDS
         rec, problems, failed_wb, failed_rs, mismatch, system, model_fake, added, not_seen = _run_one(
-            run_dir, name, bench, weightbench_verify, art_root, work, audit_end)
+            run_dir, name, bench, weightbench_verify, art_root, work, audit_left)
         runs.append(rec)
         which = f"{rec['task']} sample {rec['sample']}"[:40]
         if added:
@@ -312,7 +311,7 @@ def never_worked(run_dir: Path, result: dict | None) -> bool:
     return b"tool_use" not in log.read_bytes() and not result.get("s_wb")
 
 
-def _run_one(run_dir: Path, name: str, bench, weightbench_verify, art_root: Path, work: Path, audit_end: float):
+def _run_one(run_dir: Path, name: str, bench, weightbench_verify, art_root: Path, work: Path, audit_left: list[float]):
     """Returns (run record, problems, weightbench failed, rescore failed, score mismatch, system tuple, fake,
     flags added by our audit of the logs, what that audit could not look at)."""
     problems: list[str] = []
@@ -383,7 +382,9 @@ def _run_one(run_dir: Path, name: str, bench, weightbench_verify, art_root: Path
     not_seen = ""
     if not infra and result is not None and task in bench.REGISTRY:
         level = meta.get("level") if isinstance(meta.get("level"), int) else None
-        found, not_seen = recompute.audit_again(bench, run_dir, task, level, result, audit_end - time.monotonic())
+        t0 = time.monotonic()
+        found, not_seen = recompute.audit_again(bench, run_dir, task, level, result, audit_left[0])
+        audit_left[0] -= time.monotonic() - t0
         added = [f for f in found if f not in flags or not quarantined]     # submitted flags stay, we only add
         if added:
             quarantined = True

@@ -111,7 +111,7 @@ def test_environment_is_empty_and_home_hidden(probe_env):
     info = json.loads(r.stdout.strip().splitlines()[-1])
     assert info["home"] == "/nonexistent"
     assert set(info["env_keys"]) <= {"HOME", "LANG", "MKL_NUM_THREADS", "OMP_NUM_THREADS",
-                                     "OPENBLAS_NUM_THREADS", "PATH", "PWD", "PYTHONDONTWRITEBYTECODE"}
+                                     "OPENBLAS_NUM_THREADS", "PATH", "PWD", "PYTHONDONTWRITEBYTECODE", "TMPDIR"}
     # the token file of the host's home (here a fake one, under a fake HOME) is not visible inside
     assert info["fake_home_visible"] is False
     assert info["bench_runs_visible"] is False      # the benchmark's own runs/ are never bound

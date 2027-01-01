@@ -37,6 +37,22 @@ def test_real_runs_are_regraded_and_report_is_schema_valid():
 
 
 @needs_bench
+def test_slow_scoring_does_not_use_up_the_time_of_the_log_audit(monkeypatch):
+    real = rescore.score_run
+
+    def slow(*a, **k):
+        time.sleep(1.5)
+        return real(*a, **k)
+    monkeypatch.setattr(rescore, "score_run", slow)
+    monkeypatch.setattr(recompute, "TOTAL_SECONDS", 2)          # less than the scoring of two runs, plenty for the logs
+    root = workdir("verify-slow")
+    build_submission(root / "in")
+    rep = verify.verify_submission(verify_args(root / "in", root / "report.json", root / "work"))
+    assert len(rep["runs"]) >= 3
+    assert not [c for c in rep["checks"] if "time limit" in c.get("note", "")]
+
+
+@needs_bench
 def test_run_with_review_json_is_refused():
     root = workdir("verify-review")
     sub = build_submission(root / "in")

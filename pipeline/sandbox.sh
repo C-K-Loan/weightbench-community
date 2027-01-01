@@ -3,8 +3,8 @@
 #
 #   pipeline/sandbox.sh --in DIR --bench DIR --artifacts DIR --out DIR --pr N --sha S --author U [--allow-fake]
 #
-# Inside the sandbox: no network (own network namespace, loopback only), empty environment, no $HOME, no
-# /tmp, every input read-only, only --out writable (the report goes to OUT/report.json, scratch to OUT/work),
+# Inside the sandbox: no network (own network namespace, loopback only), empty environment, no $HOME, an
+# empty /tmp of its own, every input read-only, only --out writable (the report goes to OUT/report.json, scratch to OUT/work),
 # a wall-clock limit, an address-space limit and a process limit. The contributor's files are data: nothing in
 # them is executed here; only the verifier and the benchmark's grader run.
 #
@@ -71,6 +71,8 @@ args=(
   --setenv MKL_NUM_THREADS 1
   --proc /proc
   --dev /dev
+  --tmpfs /tmp
+  --setenv TMPDIR /tmp
   --ro-bind /usr /usr
   --ro-bind-try /etc /etc
 )
